@@ -1,0 +1,56 @@
+# Screenshot tour used by scripts/ci.sh. It only navigates and never
+# connects to a server or changes files outside the simulator sandbox.
+appId: app.port21.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "On My Device"
+    timeout: 60000
+- takeScreenshot: 01-home
+- tapOn: "Browse"
+- waitForAnimationToEnd
+- takeScreenshot: 02-browse
+- tapOn: "Dual"
+- waitForAnimationToEnd
+- takeScreenshot: 03-dual
+- tapOn: "Single"
+- tapOn: "New"
+- waitForAnimationToEnd
+- takeScreenshot: 04-new-menu
+- tapOn: "New text file"
+- waitForAnimationToEnd
+- inputText: "hello from the tour"
+- takeScreenshot: 05-editor
+- tapOn: "Save as"
+- waitForAnimationToEnd
+- takeScreenshot: 06-save-as
+- tapOn: "Continue"
+- waitForAnimationToEnd
+- takeScreenshot: 07-browse-with-file
+- tapOn: "Transfers"
+- waitForAnimationToEnd
+- takeScreenshot: 08-transfers
+- tapOn: "Favorites"
+- waitForAnimationToEnd
+- takeScreenshot: 09-favorites
+- tapOn: "Settings"
+- waitForAnimationToEnd
+- takeScreenshot: 10-settings
+- tapOn: "Analyze device files"
+- waitForAnimationToEnd
+- takeScreenshot: 11-storage-report
+- tapOn: "Done"
+- tapOn: "Home"
+- tapOn: "Connect"
+- waitForAnimationToEnd
+- takeScreenshot: 12-connect-sftp
+- tapOn: "S3"
+- waitForAnimationToEnd
+- takeScreenshot: 13-connect-s3
+- tapOn: "Cancel"
+- tapOn: "Browse"
+- tapOn: "Dual"
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- takeScreenshot: 14-dual-landscape
+- setOrientation: PORTRAIT

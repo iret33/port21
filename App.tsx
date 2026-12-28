@@ -2148,7 +2148,7 @@ function LibraryScreen() {
                 />
                 <Section>port21</Section>
                 <Text style={hint}>
-                  0.2.0 · No ads or tracking. Direct connections only. Local
+                  0.3.0 · No ads or tracking. Direct connections only. Local
                   files are visible in Files. Use Dual in Browse to copy between
                   locations.
                 </Text>

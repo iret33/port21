@@ -93,6 +93,27 @@ launch)
   } 2>&1 | tee "$log"
   if ls "$out"/dead-* >/dev/null 2>&1; then exit 1; fi
   ;;
+tour)
+  # Optional UI walk with Maestro. Failures here do not fail the build.
+  echo launch >"$out/last-stage"
+  {
+    export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
+    command -v maestro >/dev/null || curl -fsSL "https://get.maestro.mobile.dev" | bash
+    export PATH="$HOME/.maestro/bin:$PATH"
+    maestro --version
+    for kind in iPhone iPad; do
+      udid="$(pick "$kind")"
+      [ -n "$udid" ] || continue
+      xcrun simctl boot "$udid" || true
+      xcrun simctl bootstatus "$udid" -b
+      xcrun simctl ui "$udid" appearance dark
+      mkdir -p "$out/shots/tour-$kind"
+      (cd "$out/shots/tour-$kind" && maestro --device "$udid" test "$OLDPWD/.maestro/tour.yaml") || echo "TOUR INCOMPLETE $kind"
+      xcrun simctl shutdown "$udid" || true
+    done
+    ls -R "$out/shots"
+  } 2>&1 | tee "$out/tour.log"
+  ;;
 report)
   rm -rf "$out/derived"
   last="$(cat "$out/last-stage" 2>/dev/null || echo none)"
@@ -104,6 +125,7 @@ report)
     echo "::notice title=$last tail::$(tail -60 "$file" | cut -c1-400 | esc)"
   fi
   if [ -f "$out/toolchain.log" ]; then echo "::notice title=toolchain::$(head -12 "$out/toolchain.log" | esc)"; fi
+  if [ -f "$out/tour.log" ]; then echo "::notice title=tour::$(grep -E "COMPLETED|FAILED|WARNED|INCOMPLETE|Error|png" "$out/tour.log" | tail -70 | cut -c1-200 | esc)"; fi
   for f in "$out"/*-process.log; do
     [ -f "$f" ] && echo "::notice title=$(basename "$f")::$(grep -iE "error|exception|fatal|PortCore|crash" "$f" | tail -25 | cut -c1-300 | esc)" || true
   done

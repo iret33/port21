@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
  s.name = 'PortCore'
- s.version = '0.2.0'
+ s.version = '0.3.0'
  s.summary = 'port21 device integrations'
  s.description = 'Native storage, previews and security for port21.'
  s.author = 'port21'

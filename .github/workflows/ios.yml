@@ -42,6 +42,9 @@ jobs:
         run: bash scripts/ci.sh build
       - name: Launch and capture
         run: bash scripts/ci.sh launch
+      - name: Screenshot tour
+        continue-on-error: true
+        run: bash scripts/ci.sh tour
       - name: Report
         if: always()
         run: bash scripts/ci.sh report
