@@ -8,7 +8,7 @@ Linux runs with Node 24 and Go 1.26.12
 - npx expo prebuild -p ios --no-install, Expo module resolution and python3 scripts/check-ios.py — generated base files, PortCore discovery, base privacy declarations and empty base entitlements checked. No CocoaPods compilation.
 - npx expo export -p ios — production Hermes bundle generated.
 - In engine, go vet ./... and go test -race -v ./... — local files, 128 MiB sparse source copy with read-back, collision, size mismatch, failure cleanup, cancellation, corrupt read-back, ZIP round trip and traversal, bridge serialization and redaction passed. Local TLS WebDAV exercised PROPFIND, PUT, GET, collision and bad credentials. Local SFTP exercised password, read/write, duplicate create, first-use and changed pin rejection.
-- TestSMBLoopback is opt-in. Install github.com/macos-fuse-t/go-smb2@v0.0.0-20260921092600-277a93004112 using go install outside the app module. Run bash scripts/test-smb.sh. A separate test passed create, list and read against a disposable share bound to localhost. The server fixture is not linked to the app.
+- TestSMBLoopback and TestSaveSMB are opt-in. Install github.com/macos-fuse-t/go-smb2@v0.0.0-20260921092600-277a93004112 using go install outside the app module. Run bash scripts/test-smb.sh. In 0.3.0 the fixture passed create, list, read, staged publish, refusal to replace an existing name through both the guarded publish and the raw non-replacing rename, recovery of a complete partial, edit in place with backup and rename. The server fixture is not linked to the app.
 - GOOS=ios GOARCH=arm64 CGO_ENABLED=0 go build . passed for engine. gobind -lang=objc . generated EngineRun, EngineProgress and EngineCancel. No Apple SDK or Swift compilation was performed.
 
 ## Required before beta
@@ -22,3 +22,18 @@ Linux runs with Node 24 and Go 1.26.12
 ## 0.2.0 checks
 
 Added tests covering active pause and cancellation, staged SFTP publish and collision, HTTPS WebDAV failed MOVE, retry with a changed source, verified recovery, reserved URL characters, selected ZIP extraction, conflicting member names and a read-only folder fixture. Swift sources were parsed with the ast-grep Swift grammar. This is only a syntax check. The bookmark, picker, native coordinator and app-switcher code need Xcode and device tests. The SMB library uses a replacing rename, so that method is deliberately never called. Test double-disconnect, server-side collision races and partial cleanup before enabling unrestricted use.
+
+## 0.3.0 checks
+
+Linux with Node 22.24 and Go 1.27.5 locally, Node 24 and Go 1.26.12 in the GitHub Actions checks job.
+
+- npm run check and npm test passed, including backup naming and reference retargeting after renames.
+- go vet and go test -race passed for: staged SMB publication (fixture, opt-in), conflict-checked save with backup on local, SFTP, WebDAV and SMB, refusal of a stale editor, refusal to reuse a backup name, restore when the final rename fails, the stranded-backup report when the restore also fails, non-replacing rename, denial of save and rename on read-only folders and S3, breadth-first tree listing that ignores symlinks, the 10,000 entry budget, batch folder creation that validates every path before creating any and refuses an existing folder, the stall watchdog including pause and active flow, and a WebDAV download that stops sending, which is reported as stalled and leaves no local partial.
+- S3 was exercised only against an in-process fake over TLS: create-only write, refusal to replace through both single PUT and multipart completion, read, folder markers, refusal to create a folder over an existing object, marker or populated prefix, listing with a bucket prefix, bad credentials, plain HTTP refusal, a 40 MiB multipart upload with read-back, a verified download and rejection of wrong source sizes. Signature verification by a real service was not tested.
+- GOOS=ios GOARCH=arm64 CGO_ENABLED=0 go build passed with the S3 client and the vendored SMB library. gobind generated EngineRun, EnginePause, EngineProgress and EngineCancel.
+
+Not verified in 0.3.0: every Swift change, the photo backup ledger, Keychain orphan cleanup, the app lock changes, the folder copy and editor interface, and any real SMB, S3, SFTP or WebDAV server beyond the fixtures.
+
+## macOS CI
+
+.github/workflows/ios.yml runs on pushes to main and claude/ branches. The checks job repeats the Linux checks. The simulator job on a GitHub macOS runner runs scripts/ci.sh: build the XCFramework with gomobile, expo prebuild with CocoaPods, scripts/check-ios.py, an unsigned Release build for the iOS simulator, a search of the built app for the DEBUG purchase preview marker, launch on one iPhone and one iPad simulator in light and dark appearance with screenshots, and an optional Maestro tour in .maestro/tour.yaml. Logs and screenshots are uploaded as the simulator-evidence artifact for 14 days. No signing, Apple account or Expo service is involved. A simulator proves compilation, linking, launch and layout only.
