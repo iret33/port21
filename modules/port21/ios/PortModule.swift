@@ -72,6 +72,13 @@ private final class Presenter: NSObject, UIDocumentPickerDelegate, QLPreviewCont
   var photoSkip: Set<String> = []
   weak var previewController: QLPreviewController?
   var preview: URL?
+  // Settles a picker promise whose sheet was closed without a delegate call.
+  func abandon() {
+    pending?.resolve(0)
+    pending = nil
+    pickingKey = false
+    folderID = nil
+  }
   func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
   func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { preview! as NSURL }
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { pending?.resolve(0); pending = nil; pickingKey = false; folderID = nil }
@@ -151,6 +158,7 @@ private final class Presenter: NSObject, UIDocumentPickerDelegate, QLPreviewCont
 public class PortModule: Module {
   private let presenter = Presenter()
   private var shield: UIView?
+  private var protected = false
   private var lifecycle: [NSObjectProtocol] = []
   public func definition() -> ModuleDefinition {
     Name("PortCore")
@@ -197,8 +205,24 @@ public class PortModule: Module {
     }
     .runOnQueue(.main)
     Function("forgetKey") { self.presenter.keyMaterial = nil }
+    // Resolves "ok", "failed" or "unavailable". Unavailable means the device
+    // has no passcode, so there is nothing to verify against. Callers must
+    // not enable the lock in that state and must not stay locked forever.
     AsyncFunction("authenticate") { (promise: Promise) in
-      LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock port21") { success, _ in promise.resolve(success) }
+      let context = LAContext()
+      var unavailable: NSError?
+      guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &unavailable) else {
+        promise.resolve(unavailable?.code == LAError.passcodeNotSet.rawValue ? "unavailable" : "failed")
+        return
+      }
+      context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock port21") { success, _ in
+        promise.resolve(success ? "ok" : "failed")
+      }
+    }
+    // While the app lock is enabled, system sheets are closed when the app
+    // leaves the foreground so they cannot sit above the lock screen.
+    Function("protect") { (enabled: Bool) in
+      DispatchQueue.main.async { self.protected = enabled }
     }
     AsyncFunction("move") { (src: String, dst: String) throws in
       let from = try safe(src), to = try safe(dst)
@@ -285,7 +309,12 @@ public class PortModule: Module {
           self.shield = v
         },
         center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-          self?.presenter.previewController?.dismiss(animated: false)
+          guard let self else { return }
+          self.presenter.previewController?.dismiss(animated: false)
+          guard self.protected, var top = self.appContext?.utilities?.currentViewController() else { return }
+          while let below = top.presentingViewController { top = below }
+          top.dismiss(animated: false)
+          self.presenter.abandon()
         },
         center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
           self?.shield?.removeFromSuperview()

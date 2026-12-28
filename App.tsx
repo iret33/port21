@@ -76,7 +76,8 @@ const api = requireNativeModule<{
   cancel(id: string): void;
   clipboard(s: string): void;
   tap(): void;
-  authenticate(): Promise<boolean>;
+  authenticate(): Promise<"ok" | "failed" | "unavailable">;
+  protect(enabled: boolean): void;
   pro(action: string): Promise<boolean>;
 }>("PortCore");
 async function run<T = void>(
@@ -1074,12 +1075,31 @@ function LibraryScreen() {
         if (!locked && (await api.receiveShared())) refresh();
       });
     receive();
+    api.protect(lib.lock);
     const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") receive();
+      if (s === "active") {
+        receive();
+        if (locked) unlock();
+      }
       if (s === "background" && lib.lock) lock(true);
     });
     return () => sub.remove();
   }, [lib.lock, locked]);
+  const asking = useRef(false);
+  // A device without a passcode cannot verify anyone, so it must not keep
+  // the library locked forever.
+  async function unlock() {
+    if (asking.current) return;
+    asking.current = true;
+    try {
+      if ((await api.authenticate()) !== "failed") lock(false);
+    } finally {
+      asking.current = false;
+    }
+  }
+  useEffect(() => {
+    if (locked && AppState.currentState === "active") attempt(unlock);
+  }, []);
   function status(id: string, value: string) {
     change((old) => ({
       ...old,
@@ -1238,11 +1258,7 @@ function LibraryScreen() {
     refresh();
     page(2);
   }
-  async function queue(
-    files: Ref[],
-    to: Place,
-    assets?: Map<string, string>,
-  ) {
+  async function queue(files: Ref[], to: Place, assets?: Map<string, string>) {
     if (!files.length) return;
     if (isFolder(to))
       throw Error("Read-only location. Use Export to Files on a local file.");
@@ -1623,11 +1639,7 @@ function LibraryScreen() {
         style={[frame, { alignItems: "center", justifyContent: "center" }]}
       >
         {header("port21")}
-        <Button
-          name="lock.fill"
-          label="Unlock library"
-          go={async () => lock(!(await api.authenticate()))}
-        />
+        <Button name="lock.fill" label="Unlock library" go={unlock} />
       </SafeAreaView>
     );
   if (adding !== null)
@@ -1996,7 +2008,8 @@ function LibraryScreen() {
                 <Text style={hint}>
                   Keep port21 open. Copies run one at a time and verify by
                   reading back the destination. Server uploads are staged and
-                  verified before publishing. An interruption can leave partial files.
+                  verified before publishing. An interruption can leave partial
+                  files.
                 </Text>
                 <Button
                   name={lib.paused ? "play.fill" : "pause.fill"}
@@ -2006,52 +2019,62 @@ function LibraryScreen() {
                   go={() => patch({ paused: !lib.paused })}
                 />
                 {lib.jobs.length === 0 && <Section>No transfers yet</Section>}
-                {[...lib.jobs].reverse().map((j) => {
-                  const active = j.status === "Copying",
-                    queued = j.status === "Queued";
-                  return (
-                    <Line
-                      key={j.id}
-                      icon={
-                        j.status === "Verified"
-                          ? "checkmark.circle.fill"
-                          : active
-                            ? "arrow.up.arrow.down"
-                            : "clock"
-                      }
-                      title={j.src.entry.Name + " → " + label(j.dst)}
-                      detail={
-                        active
-                          ? j.recover
-                            ? "Checking staged upload…"
-                            : held
-                              ? "Paused · " + bytes(progress.n)
-                              : progress.n >= j.src.entry.Size
-                                ? "Verifying…"
-                                : Math.floor(
-                                    (100 * progress.n) / j.src.entry.Size,
-                                  ) +
-                                  "% · " +
-                                  bytes(progress.n) +
-                                  " · " +
-                                  bytes(progress.speed) +
-                                  "/s" +
-                                  (progress.speed > 0
-                                    ? " · " +
-                                      Math.ceil(
-                                        (j.src.entry.Size - progress.n) /
-                                          progress.speed,
-                                      ) +
-                                      "s left"
-                                    : "")
-                          : j.status
-                      }
-                      onPress={() => {
-                        transferMenu(j);
-                      }}
-                    />
-                  );
-                })}
+                {lib.jobs.length > 200 && (
+                  <Text style={hint}>
+                    Showing the latest 200 of {lib.jobs.length} transfers.
+                  </Text>
+                )}
+                {lib.jobs
+                  .filter((j) => ["Queued", "Copying"].includes(j.status))
+                  .slice(0, 1)
+                  .concat([...lib.jobs].reverse().slice(0, 200))
+                  .filter((j, i, a) => a.findIndex((v) => v.id === j.id) === i)
+                  .map((j) => {
+                    const active = j.status === "Copying",
+                      queued = j.status === "Queued";
+                    return (
+                      <Line
+                        key={j.id}
+                        icon={
+                          j.status === "Verified"
+                            ? "checkmark.circle.fill"
+                            : active
+                              ? "arrow.up.arrow.down"
+                              : "clock"
+                        }
+                        title={j.src.entry.Name + " → " + label(j.dst)}
+                        detail={
+                          active
+                            ? j.recover
+                              ? "Checking staged upload…"
+                              : held
+                                ? "Paused · " + bytes(progress.n)
+                                : progress.n >= j.src.entry.Size
+                                  ? "Verifying…"
+                                  : Math.floor(
+                                      (100 * progress.n) / j.src.entry.Size,
+                                    ) +
+                                    "% · " +
+                                    bytes(progress.n) +
+                                    " · " +
+                                    bytes(progress.speed) +
+                                    "/s" +
+                                    (progress.speed > 0
+                                      ? " · " +
+                                        Math.ceil(
+                                          (j.src.entry.Size - progress.n) /
+                                            progress.speed,
+                                        ) +
+                                        "s left"
+                                      : "")
+                            : j.status
+                        }
+                        onPress={() => {
+                          transferMenu(j);
+                        }}
+                      />
+                    );
+                  })}
                 <Text style={hint}>
                   Tap active work for controls, a failure for recovery, or a
                   verified copy to reveal its folder.
@@ -2119,8 +2142,7 @@ function LibraryScreen() {
                     Object.values(lib.backedUp).reduce(
                       (n, v) => n + Object.keys(v).length,
                       0,
-                    ) +
-                    " items recorded · server files stay in place"
+                    ) + " items recorded · server files stay in place"
                   }
                   onPress={() =>
                     Alert.alert(
@@ -2143,7 +2165,15 @@ function LibraryScreen() {
                   title={"App lock · " + (lib.lock ? "On" : "Off")}
                   detail="Biometrics or device passcode. Files shared with Apple Files remain accessible there."
                   onPress={async () => {
-                    if (await api.authenticate()) patch({ lock: !lib.lock });
+                    const result = await api.authenticate();
+                    if (result === "ok") patch({ lock: !lib.lock });
+                    else if (result === "unavailable")
+                      lib.lock
+                        ? patch({ lock: false })
+                        : Alert.alert(
+                            "Set a device passcode first",
+                            "App lock uses Face ID, Touch ID or the device passcode.",
+                          );
                   }}
                 />
                 <Section>port21</Section>

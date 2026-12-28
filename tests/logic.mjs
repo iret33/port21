@@ -38,13 +38,27 @@ test("backup names", () => {
   assert.equal(backupName("notes.txt", at), "notes.backup-20261228-130509.txt");
   assert.equal(backupName(".env", at), ".env.backup-20261228-130509");
   assert.equal(backupName("a.tar.gz", at), "a.tar.backup-20261228-130509.gz");
-  assert.equal(join("docs", backupName("README", at)), "docs/README.backup-20261228-130509");
+  assert.equal(
+    join("docs", backupName("README", at)),
+    "docs/README.backup-20261228-130509",
+  );
 });
 test("references follow renames", () => {
-  const ref = (id, path) => ({ id, path, entry: { Name: path.split("/").pop() } });
-  const refs = [ref("s", "a/b"), ref("s", "a/b/c.txt"), ref("s", "a/bc"), ref("o", "a/b")];
+  const ref = (id, path) => ({
+    id,
+    path,
+    entry: { Name: path.split("/").pop() },
+  });
+  const refs = [
+    ref("s", "a/b"),
+    ref("s", "a/b/c.txt"),
+    ref("s", "a/bc"),
+    ref("o", "a/b"),
+  ];
   assert.deepEqual(
-    retarget(refs, "s", "a/b", "a/z").map((r) => r.id + ":" + r.path + ":" + r.entry.Name),
+    retarget(refs, "s", "a/b", "a/z").map(
+      (r) => r.id + ":" + r.path + ":" + r.entry.Name,
+    ),
     ["s:a/z:z", "s:a/z/c.txt:c.txt", "s:a/bc:bc", "o:a/b:b"],
   );
   assert.deepEqual(
