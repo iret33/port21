@@ -76,7 +76,7 @@ scripts/test-samba.sh starts Samba 4.19.5 on loopback with mandatory signing, SM
 - scripts/test-openssh.sh starts OpenSSH 9.6p1 on loopback with public key authentication only and runs TestRealSFTP twice, with an unencrypted ed25519 key and with a passphrase protected one. Passed: first-use fingerprint report, refusal of a different pin, refusal of a wrong key passphrase, staged upload and publish, refusal to replace through publish, direct create and rename, the partial kept after a refused publish, folder creation and listing, edit in place with backup and rename. This is the first check of private key authentication in the engine. Selecting a key file in the app is still unverified.
 - scripts/test-apache-dav.sh starts Apache 2.4.58 with mod_dav over HTTPS with basic authentication and a throwaway certificate and runs TestRealDAV. Passed: rejection of bad credentials, If-None-Match create-only PUT, MOVE with Overwrite F refusing an existing target, MKCOL refusing an existing folder, PROPFIND listing, edit in place with backup and rename. Nextcloud and ownCloud remain untested.
 
-All three real-server scripts need root and use only temporary folders on loopback.
+All three real-server scripts need root and use only temporary folders on loopback. The checks job in CI runs them on every push. The MinIO script is run by hand because the server takes several minutes to build.
 
 ### Real MinIO, 28 December 2026
 

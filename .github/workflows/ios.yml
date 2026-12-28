@@ -21,6 +21,13 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: cd engine && go vet ./... && go test -race ./...
+      - name: Real server certification (Samba, OpenSSH, Apache mod_dav)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q samba openssh-server apache2
+          for script in test-samba test-openssh test-apache-dav; do
+            sudo env "PATH=$PATH" "HOME=$HOME" bash scripts/$script.sh
+          done
   simulator:
     # Hosted macOS capacity is uneven, so the same build is offered to several
     # runner pools. One completed job is enough evidence.
