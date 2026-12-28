@@ -1,0 +1,9 @@
+# Security review
+
+Use isolated servers and disposable data. Credentials go directly from the connection form into generic-password Keychain records with WhenUnlockedThisDeviceOnly accessibility. A selected key is read under a temporary security scope into native memory and saved with the endpoint. Passwords exist transiently in React state. Never log bridge inputs or paste secrets into URLs. Removing a saved server requests deletion of its record. A crash during connection setup can orphan a record. Reconcile before release.
+
+SFTP rejects an unpinned host before authentication. Compare the SHA-256 fingerprint out of band. Changed pins block access. Validate rotation independently before removing a record. WebDAV requires HTTPS and disables redirects. SMB requires signing, which does not ensure confidentiality. Use a trusted LAN or VPN. No relay, advertising or telemetry SDK. No general ATS exception added by the app.
+
+Protect paths and connection labels too. Review OS backup exclusions and data protection for shared documents, imports, pending jobs, app-group staging and background snapshots. Verify actual network behavior in a Release build. Hostile filenames, malicious servers, symlink races, disk exhaustion and interruption during replacement all need review. Do not enable destructive sync.
+
+Before shipping, refresh dependency and license audits including pods. go-smb2 is BSD-style, pkg/sftp includes permissive notices, x/crypto uses Go's BSD-style license. Preserve all notices. For MPL-2.0 go-uuid v1.0.3 provide corresponding source availability at https://github.com/hashicorp/go-uuid/tree/v1.0.3 and distribute modifications as required. Audit final linked binary, third-party privacy manifests and export compliance with the owner. No cryptography exemption was asserted.

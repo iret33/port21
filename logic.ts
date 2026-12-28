@@ -1,0 +1,88 @@
+export type Entry = {
+  Name: string;
+  Size: number;
+  Dir: boolean;
+  Mode: string;
+  Time: number;
+};
+export type Place = { id: string; path: string };
+export type Ref = Place & { entry: Entry };
+export const local: Place = { id: "local", path: "." };
+export function join(p: string, n: string) {
+  if (!n.trim() || n === "." || n === ".." || /[\/\\\x00-\x1f]/.test(n))
+    throw Error("Choose a single valid name.");
+  return p === "." ? n : p + "/" + n;
+}
+export function unique(n: string, names: string[]) {
+  const ext = n.lastIndexOf(".") > 0 ? n.slice(n.lastIndexOf(".")) : "";
+  const base = n.slice(0, n.length - ext.length);
+  const used = new Set(names.map((n) => n.normalize().toLowerCase()));
+  let next = n,
+    i = 2;
+  while (used.has(next.normalize().toLowerCase()))
+    next = base + " " + i++ + ext;
+  return next;
+}
+export function sorted(
+  rows: Entry[],
+  search: string,
+  hidden: boolean,
+  sort: string,
+  desc: boolean,
+) {
+  return rows
+    .filter(
+      (r) =>
+        (hidden || !r.Name.startsWith(".")) &&
+        r.Name.toLowerCase().includes(search.toLowerCase()),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.Dir) - Number(a.Dir) ||
+        (desc ? -1 : 1) *
+          (sort === "Size"
+            ? a.Size - b.Size
+            : sort === "Date"
+              ? a.Time - b.Time
+              : sort === "Type"
+                ? a.Name.split(".")
+                    .pop()!
+                    .localeCompare(b.Name.split(".").pop()!)
+                : a.Name.localeCompare(b.Name)),
+    );
+}
+export function bytes(n: number) {
+  const i = Math.min(
+    5,
+    Math.max(0, Math.floor(Math.log(Math.max(n, 1)) / Math.log(1024))),
+  );
+  return (
+    (n / 1024 ** i).toFixed(i ? 1 : 0) +
+    " " +
+    ["B", "KB", "MB", "GB", "TB", "PB"][i]
+  );
+}
+
+// Metadata differences are candidates for review, never an instruction to sync.
+export function compare(left: Entry[], right: Entry[]) {
+  const a = new Map(left.map((v) => [v.Name, v])),
+    b = new Map(right.map((v) => [v.Name, v]));
+  return [...new Set([...a.keys(), ...b.keys()])].flatMap((name) => {
+    const x = a.get(name),
+      y = b.get(name);
+    const reason = !x
+      ? "Second only"
+      : !y
+        ? "First only"
+        : x.Dir !== y.Dir
+          ? "Different kinds"
+          : x.Dir
+            ? ""
+            : x.Size !== y.Size
+              ? "Different sizes"
+              : x.Time !== y.Time
+                ? "Different dates"
+                : "";
+    return reason ? [{ name, reason }] : [];
+  });
+}

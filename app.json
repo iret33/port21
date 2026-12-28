@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "port21",
+    "slug": "port21",
+    "owner": "iret33",
+    "version": "0.2.0",
+    "platforms": [
+      "ios"
+    ],
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "supportsTablet": true,
+      "appleTeamId": "8Q42HH66QU",
+      "bundleIdentifier": "app.port21.mobile",
+      "buildNumber": "1",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Unlock your port21 library.",
+        "NSLocalNetworkUsageDescription": "Connect directly to storage servers you select.",
+        "UIFileSharingEnabled": true,
+        "LSSupportsOpeningDocumentsInPlace": true
+      },
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyCollectedDataTypes": [],
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "E174.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1"
+            ]
+          }
+        ]
+      }
+    },
+    "plugins": [
+      "expo-dev-client",
+      "expo-system-ui",
+      "expo-font"
+    ]
+  }
+}
