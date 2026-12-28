@@ -1590,6 +1590,8 @@ function LibraryScreen() {
         <Pressable
           key={name}
           accessibilityRole="tab"
+          accessibilityLabel={name}
+          testID={"tab-" + name}
           accessibilityState={{ selected: i === tab }}
           style={{
             flexDirection: wide ? "row" : "column",

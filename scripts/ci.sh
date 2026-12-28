@@ -111,7 +111,12 @@ tour)
       xcrun simctl bootstatus "$udid" -b
       xcrun simctl ui "$udid" appearance dark
       mkdir -p "$out/shots/tour-$kind"
-      (cd "$out/shots/tour-$kind" && maestro --device "$udid" test "$OLDPWD/.maestro/tour.yaml") || echo "TOUR INCOMPLETE $kind"
+      (cd "$out/shots/tour-$kind" && maestro --device "$udid" test --test-output-dir "$out/shots/tour-$kind" "$OLDPWD/.maestro/tour.yaml") || {
+        echo "TOUR INCOMPLETE $kind"
+        maestro --device "$udid" hierarchy >"$out/hierarchy-$kind.json" 2>&1 || true
+      }
+      find "$HOME/.maestro/tests" -name '*.png' -exec cp {} "$out/shots/tour-$kind/" \; 2>/dev/null || true
+      rm -rf "$HOME/.maestro/tests"
       xcrun simctl shutdown "$udid" || true
     done
     ls -R "$out/shots"

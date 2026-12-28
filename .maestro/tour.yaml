@@ -7,7 +7,8 @@ appId: app.port21.mobile
     visible: ".*On My Device.*"
     timeout: 60000
 - takeScreenshot: 01-home
-- tapOn: "Browse"
+- tapOn:
+    id: "tab-Browse"
 - waitForAnimationToEnd
 - takeScreenshot: 02-browse
 - tapOn: "Dual"
@@ -27,20 +28,24 @@ appId: app.port21.mobile
 - tapOn: "Continue"
 - waitForAnimationToEnd
 - takeScreenshot: 07-browse-with-file
-- tapOn: "Transfers"
+- tapOn:
+    id: "tab-Transfers"
 - waitForAnimationToEnd
 - takeScreenshot: 08-transfers
-- tapOn: "Favorites"
+- tapOn:
+    id: "tab-Favorites"
 - waitForAnimationToEnd
 - takeScreenshot: 09-favorites
-- tapOn: "Settings"
+- tapOn:
+    id: "tab-Settings"
 - waitForAnimationToEnd
 - takeScreenshot: 10-settings
 - tapOn: "Analyze device files"
 - waitForAnimationToEnd
 - takeScreenshot: 11-storage-report
 - tapOn: "Done"
-- tapOn: "Home"
+- tapOn:
+    id: "tab-Home"
 - tapOn: "Connect"
 - waitForAnimationToEnd
 - takeScreenshot: 12-connect-sftp
@@ -48,7 +53,8 @@ appId: app.port21.mobile
 - waitForAnimationToEnd
 - takeScreenshot: 13-connect-s3
 - tapOn: "Cancel"
-- tapOn: "Browse"
+- tapOn:
+    id: "tab-Browse"
 - tapOn: "Dual"
 - setOrientation: LANDSCAPE_LEFT
 - waitForAnimationToEnd
