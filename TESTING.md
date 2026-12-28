@@ -51,4 +51,7 @@ Run on the macos-26 arm64 runner with macOS 26.7.3, Xcode 26.6, Node 24.24, Go 1
 - The app installed, launched and was still running after 20 seconds on one iPhone and one iPad simulator, in light and dark appearance, with no crash report. Home screenshots were inspected: PortCore loaded, free space is reported, the tab bar is used on iPhone and the sidebar on iPad.
 - Xcode 16.4 on macos-15 cannot build the project because Expo SDK 58 packages need Swift tools 6.2. The hosted arm64 pool behind macos-latest was cancelled three times for lack of capacity, so the workflow offers the job to macos-latest, macos-26 and macos-26-intel.
 
+- The macos-26-intel runner also compiled, linked and launched the app on x86_64 simulators. It is several times slower.
+- The Maestro tour has not completed yet: its first run used too strict a text match and the second timed out starting its driver on the Intel runner. Screens other than Home are therefore not yet inspected.
+
 This is simulator evidence only. No picker, Keychain write, authentication prompt, transfer, purchase or extension has been exercised natively, and nothing has run on a physical device.

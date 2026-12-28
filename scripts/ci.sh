@@ -100,7 +100,7 @@ tour)
   # Optional UI walk with Maestro. Failures here do not fail the build.
   echo launch >"$out/last-stage"
   {
-    export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
+    export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DRIVER_STARTUP_TIMEOUT=600000
     command -v maestro >/dev/null || curl -fsSL "https://get.maestro.mobile.dev" | bash
     export PATH="$HOME/.maestro/bin:$PATH"
     maestro --version
