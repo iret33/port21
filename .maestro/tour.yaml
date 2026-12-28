@@ -2,7 +2,8 @@
 # connects to a server or changes files outside the simulator sandbox.
 appId: app.port21.mobile
 ---
-- launchApp
+- launchApp:
+    clearState: true
 - extendedWaitUntil:
     visible: ".*On My Device.*"
     timeout: 60000

@@ -931,7 +931,7 @@ function StorageReport({ rows, close }: { rows: Entry[]; close: () => void }) {
         />
       </View>
       <Section>
-        {bytes(total)} in {rows.length} files
+        {bytes(total)} in {rows.length} {rows.length === 1 ? "file" : "files"}
       </Section>
       <Text style={{ color: c.muted, paddingBottom: 10 }}>
         {progress ||
