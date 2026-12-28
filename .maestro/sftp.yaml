@@ -1,0 +1,122 @@
+# End-to-end run against the loopback SFTP fixture started by scripts/ci.sh.
+# REMOTE is the fixture folder on the host. Steps are ordered from the most
+# to the least important because the flow stops at the first failure.
+appId: app.port21.mobile
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: ".*On My Device.*"
+    timeout: 60000
+# A local file with known content.
+- tapOn:
+    id: "tab-Browse"
+- tapOn: "New"
+- tapOn: "New text file"
+- tapOn:
+    id: "editor-body"
+- inputText: "port21 integration payload"
+- tapOn: "Save as"
+- tapOn: "Continue"
+- assertVisible: ".*Untitled.txt.*"
+- takeScreenshot: 01-local-file
+# Connect with a password. The first attempt must stop at the fingerprint.
+- tapOn:
+    id: "tab-Home"
+- tapOn: "Connect"
+- tapOn:
+    id: "field-Name"
+- inputText: "fixture"
+- tapOn:
+    id: "field-Host"
+- inputText: "127.0.0.1:2222"
+- tapOn:
+    id: "field-Base"
+- inputText: ${REMOTE}
+- tapOn:
+    id: "field-User"
+- inputText: "tester"
+- scrollUntilVisible:
+    element:
+      id: "field-Password"
+- tapOn:
+    id: "field-Password"
+- inputText: "sample"
+- takeScreenshot: 02-connect-form
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "Verify server fingerprint"
+    timeout: 30000
+- takeScreenshot: 03-fingerprint
+- tapOn: "Trust and connect"
+- extendedWaitUntil:
+    visible: ".*from-server.txt.*"
+    timeout: 30000
+- takeScreenshot: 04-server-listing
+# Upload from the local pane with staging and read-back.
+- tapOn: "Dual"
+- tapOn: "Actions for Untitled.txt"
+- tapOn: "Copy to other pane"
+- extendedWaitUntil:
+    visible: ".*Verified.*"
+    timeout: 60000
+- takeScreenshot: 05-upload-verified
+- tapOn: "Clear finished history"
+# Download.
+- tapOn:
+    id: "tab-Browse"
+- tapOn: "Actions for from-server.txt"
+- tapOn: "Download offline"
+- extendedWaitUntil:
+    visible: ".*Verified.*"
+    timeout: 60000
+- takeScreenshot: 06-download-verified
+- tapOn: "Clear finished history"
+# Folder tree copy into a new local folder.
+- tapOn:
+    id: "tab-Browse"
+- tapOn: "Actions for docs"
+- tapOn: "Download folder offline"
+- tapOn: "Copy"
+- extendedWaitUntil:
+    visible: ".*Verified.*"
+    timeout: 60000
+- takeScreenshot: 07-folder-queued
+# Rename on the server, which must not replace anything.
+- tapOn:
+    id: "tab-Browse"
+- tapOn: "Actions for rename-me.txt"
+- tapOn: "Rename"
+- inputText: "2"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: ".*rename-me.txt2.*"
+    timeout: 30000
+# Edit in place with a backup.
+- tapOn:
+    text: "Actions for from-server.txt"
+    index: 0
+- tapOn: "Edit as text"
+- tapOn:
+    id: "editor-body"
+- inputText: " edited"
+- takeScreenshot: 08-editor-existing
+- tapOn: "Save"
+- tapOn: "Save with backup"
+- tapOn: "Close"
+- tapOn: "Discard"
+- extendedWaitUntil:
+    visible: ".*from-server.backup-.*"
+    timeout: 30000
+- takeScreenshot: 09-after-save
+# The saved connection survives a relaunch, read back from the Keychain.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: ".*fixture.*"
+    timeout: 60000
+- tapOn: ".*fixture.*"
+- extendedWaitUntil:
+    visible: ".*rename-me.txt2.*"
+    timeout: 30000
+- takeScreenshot: 10-relaunch-listing

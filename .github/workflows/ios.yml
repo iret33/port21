@@ -48,7 +48,10 @@ jobs:
         run: bash scripts/ci.sh build
       - name: Launch and capture
         run: bash scripts/ci.sh launch
+      - name: SFTP integration
+        run: bash scripts/ci.sh integration
       - name: Screenshot tour
+        if: always()
         continue-on-error: true
         run: bash scripts/ci.sh tour
       - name: Report

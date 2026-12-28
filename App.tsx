@@ -602,6 +602,7 @@ function Connect({
   const field = (key: keyof Form, hint: string, secure = false) => (
     <TextInput
       accessibilityLabel={hint}
+      testID={"field-" + key}
       placeholder={hint}
       placeholderTextColor={c.muted}
       value={form[key]}
@@ -667,7 +668,11 @@ function Connect({
     }
   }
   return (
-    <ScrollView keyboardShouldPersistTaps="handled">
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+      automaticallyAdjustKeyboardInsets
+    >
       <View style={{ ...row, justifyContent: "space-between" }}>
         <Button name="xmark" label="Cancel" go={back} />
         <Button
@@ -1419,7 +1424,7 @@ function LibraryScreen() {
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Save",
+          text: "Save with backup",
           onPress: () =>
             attempt(async () => {
               const sum = await run<string>("save", origin, {
@@ -1715,6 +1720,8 @@ function LibraryScreen() {
           </Text>
           <TextInput
             multiline
+            testID="editor-body"
+            accessibilityLabel="File contents"
             autoCapitalize="none"
             autoCorrect={false}
             style={{
