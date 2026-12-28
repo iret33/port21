@@ -8,7 +8,20 @@ import StoreKit
 import UIKit
 import UniformTypeIdentifiers
 
-private enum Failure: Error { case unavailable, invalid, access }
+private enum Failure: LocalizedError {
+  case unavailable, invalid, access
+  // Carries the Security framework status so a failure can be diagnosed
+  // without logging any credential.
+  case keychain(OSStatus)
+  var errorDescription: String? {
+    switch self {
+    case .unavailable: return "This feature is unavailable right now."
+    case .invalid: return "That name or request is not valid here."
+    case .access: return "The saved connection could not be read. Remove it and connect again."
+    case .keychain(let status): return "The device Keychain refused the request (status \(status)). Unlock the device and try again."
+    }
+  }
+}
 private let files = FileManager.default
 private let root = files.urls(for: .documentDirectory, in: .userDomainMask)[0]
 private let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -41,7 +54,9 @@ private func request(_ input: String) throws -> String {
       var lookup = query(id)
       lookup[kSecReturnData as String] = true
       var result: CFTypeRef?
-      guard SecItemCopyMatching(lookup as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { throw Failure.access }
+      let status = SecItemCopyMatching(lookup as CFDictionary, &result)
+      guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.keychain(status) }
+      guard status == errSecSuccess, let data = result as? Data else { throw Failure.access }
       guard let endpoint = try JSONSerialization.jsonObject(with: data) as? [String:String] else { throw Failure.invalid }
       if endpoint["Kind"] == "Folder" {
         guard field == "From" else { throw FolderAccess.GrantError.readOnly }
@@ -191,7 +206,7 @@ public class PortModule: Module {
       var record = query(id)
       if data.isEmpty {
         let code = SecItemDelete(record as CFDictionary)
-        guard code == errSecSuccess || code == errSecItemNotFound else { throw Failure.access }
+        guard code == errSecSuccess || code == errSecItemNotFound else { throw Failure.keychain(code) }
       } else {
         record[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         guard var object = try JSONSerialization.jsonObject(with: Data(data.utf8)) as? [String:String] else { throw Failure.invalid }
@@ -200,7 +215,8 @@ public class PortModule: Module {
           object["Key"] = key
         }
         record[kSecValueData as String] = try JSONSerialization.data(withJSONObject: object)
-        guard SecItemAdd(record as CFDictionary, nil) == errSecSuccess else { throw Failure.access }
+        let status = SecItemAdd(record as CFDictionary, nil)
+        guard status == errSecSuccess else { throw Failure.keychain(status) }
       }
     }
     .runOnQueue(.main)

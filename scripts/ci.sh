@@ -43,10 +43,12 @@ prebuild)
   ;;
 build)
   note
+  # Ad hoc "sign to run locally" needs no account. A completely unsigned app
+  # has no entitlements, and the simulator Keychain then refuses every call.
   set +e
   xcodebuild -workspace ios/port21.xcworkspace -scheme port21 -configuration Release \
     -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-    -derivedDataPath "$out/derived" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" \
+    -derivedDataPath "$out/derived" CODE_SIGN_IDENTITY=- ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" \
     build >"$log" 2>&1
   code=$?
   set -e
