@@ -609,6 +609,11 @@ function Connect({
       onChangeText={(v) => update({ ...form, [key]: v })}
       autoCapitalize="none"
       autoCorrect={false}
+      spellCheck={false}
+      // Credentials stay in this device's Keychain only. These hints keep
+      // iOS from offering to store them in the system password manager.
+      autoComplete="off"
+      textContentType={secure ? "oneTimeCode" : "none"}
       secureTextEntry={secure}
       style={{
         color: c.text,
