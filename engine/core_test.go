@@ -215,7 +215,7 @@ func TestSMBLoopback(t *testing.T) {
 	if os.Getenv("PORT21_SMB_FIXTURE") != "1" {
 		t.Skip("requires disposable loopback SMB fixture")
 	}
-	s := endpoint{Kind: "SMB", Host: "127.0.0.1:18445", Base: "test", User: "a", Password: "a"}
+	s := smbFixture()
 	p, e := network(t.Context(), s)
 	check(t, e)
 	defer p.close()
@@ -266,10 +266,10 @@ func TestSMBLoopback(t *testing.T) {
 	// Recovery publishes a complete partial under a free name.
 	root := t.TempDir()
 	check(t, os.WriteFile(root+"/src", []byte("other"), 0600))
-	if out := Run(root, `{"Op":"recover","Path":"src","To":"recovered.txt","Ticket":"`+ticket+`","Dest":{"Kind":"SMB","Host":"127.0.0.1:18445","Base":"test","User":"a","Password":"a"}}`); out != `{"value":null}` {
+	if out := Run(root, `{"Op":"recover","Path":"src","To":"recovered.txt","Ticket":"`+ticket+`","Dest":`+smbJSON()+`}`); out != `{"value":null}` {
 		t.Fatal(out)
 	}
-	if out := Run(root, `{"Op":"recover","Path":"src","To":"staged.txt","Ticket":"`+ticket+`","Dest":{"Kind":"SMB","Host":"127.0.0.1:18445","Base":"test","User":"a","Password":"a"}}`); out == `{"value":null}` {
+	if out := Run(root, `{"Op":"recover","Path":"src","To":"staged.txt","Ticket":"`+ticket+`","Dest":`+smbJSON()+`}`); out == `{"value":null}` {
 		t.Fatal("recovered a missing partial")
 	}
 	if text("recovered.txt") != "other" || text("staged.txt") != "first" {

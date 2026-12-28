@@ -66,3 +66,7 @@ Findings so far, each from an inspected screenshot or log:
 - With ad hoc signing the connection record was written to the Keychain, the first connection stopped at the fingerprint prompt, and after Trust and connect the app listed the fixture folder over SFTP with sizes, dates and modes. This is the first native proof of the Keychain write and read, host key pinning prompt and a network provider.
 - iOS then offered to save the server password in the system password manager. The form now marks its fields so that prompt is not offered. Verify on a device.
 - The tour additionally confirmed typing in the editor, a 19 byte save, the storage report, the S3 connection form and a landscape dual-pane layout on iPad.
+
+### Real Samba, 28 December 2026
+
+scripts/test-samba.sh starts Samba 4.19.5 on loopback with mandatory signing, SMB2 minimum, a throwaway user and a temporary share, then runs TestSMBLoopback and TestSaveSMB. Both passed: authenticated create, list and read, staged upload and publish, refusal to replace an existing name through the guarded publish and through the raw non-replacing rename, recovery of a complete partial, edit in place with backup, the stale-editor refusal and rename. This is Samba on Linux over loopback. Windows servers, macOS file sharing and NAS firmware builds of Samba remain untested.
