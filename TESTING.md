@@ -55,3 +55,14 @@ Run on the macos-26 arm64 runner with macOS 26.7.3, Xcode 26.6, Node 24.24, Go 1
 - The Maestro tour ran on iPhone and iPad simulators in dark appearance through ten screens: Home, Browse, dual panes, the New menu, the editor, Save as, Browse with the saved file, Transfers, Favorites and Settings. Screenshots were inspected and show the expected layouts, with stacked panes and a tab bar on iPhone and side-by-side panes with the sidebar on iPad. Saving Untitled.txt from the editor created the file through the Swift bridge and the Go engine and it appeared in the listing with size, date and mode. That is the only native file operation exercised so far. The typed text did not reach the editor, so the saved file was empty. The tour stopped at Analyze device files, so the storage report, the connection form and landscape were not captured.
 
 This is simulator evidence only. No picker, Keychain write, authentication prompt, transfer, purchase or extension has been exercised natively, and nothing has run on a physical device.
+
+### Simulator integration, 28 December 2026
+
+scripts/ci.sh integration builds engine/cmd/sftpfixture, a loopback-only SFTP server with a fixed password, seeds /tmp/p21fixture on the runner and drives the app with .maestro/sftp.yaml on an iPhone simulator. Afterwards it checks the server folder and the app's Documents folder on disk. It runs only on Apple silicon runners. On Intel runners the Maestro driver does not start in time.
+
+Findings so far, each from an inspected screenshot or log:
+
+- A completely unsigned simulator build cannot use the Keychain. Saving a connection failed and showed a raw Swift error. CI now signs ad hoc with CODE_SIGN_IDENTITY=-, and native errors carry readable messages with the Keychain status code.
+- With ad hoc signing the connection record was written to the Keychain, the first connection stopped at the fingerprint prompt, and after Trust and connect the app listed the fixture folder over SFTP with sizes, dates and modes. This is the first native proof of the Keychain write and read, host key pinning prompt and a network provider.
+- iOS then offered to save the server password in the system password manager. The form now marks its fields so that prompt is not offered. Verify on a device.
+- The tour additionally confirmed typing in the editor, a 19 byte save, the storage report, the S3 connection form and a landscape dual-pane layout on iPad.
