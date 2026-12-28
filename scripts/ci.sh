@@ -23,6 +23,9 @@ case "$stage" in
 toolchain)
   note
   { sw_vers; xcodebuild -version; node -v; go version; pod --version; xcrun simctl list runtimes; } 2>&1 | tee "$log"
+  # Expo SDK 58 packages declare Swift tools 6.2, which ships with Xcode 26.
+  major="$(xcodebuild -version | awk '/^Xcode/{split($2,v,".");print v[1]}')"
+  if [ "$major" -lt 26 ]; then echo "error: Xcode 26 or newer is required, found $major" | tee -a "$log"; exit 1; fi
   ;;
 npm)
   note

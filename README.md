@@ -4,7 +4,7 @@
 
 iOS engineering build 0.3.0. The source includes an Expo SDK 58 interface, Swift module and Go storage engine. This is pre-alpha. No signed binary exists. Use disposable data only until native validation and the release gates in TESTING.md pass.
 
-On macOS install Node 24, Go 1.26.12 with its standard tools, CocoaPods, Python 3, and a compatible Xcode with an iOS simulator runtime. Select Xcode, accept its license, boot the simulator and run:
+On macOS install Node 24, Go 1.26.12 with its standard tools, CocoaPods, Python 3, and Xcode 26 or newer with an iOS simulator runtime. Xcode 16 cannot resolve the Swift 6.2 packages of Expo SDK 58. Select Xcode, accept its license, boot the simulator and run:
 
     bash scripts/mac.sh
 
