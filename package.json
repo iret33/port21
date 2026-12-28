@@ -1,0 +1,30 @@
+{
+  "name": "port21",
+  "description": "Your files. Your servers. Your control.",
+  "license": "UNLICENSED",
+  "version": "0.3.0",
+  "main": "index.ts",
+  "dependencies": {
+    "expo": "~58.1.5",
+    "expo-dev-client": "~58.0.23",
+    "expo-font": "~58.0.12",
+    "expo-status-bar": "~58.0.6",
+    "expo-symbols": "~58.0.5",
+    "expo-system-ui": "~58.0.7",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo run:ios",
+    "check": "tsc --noEmit",
+    "test": "node --test tests/*.mjs",
+    "eas-build-pre-install": "bash scripts/engine.sh"
+  },
+  "private": true
+}

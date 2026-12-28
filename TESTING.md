@@ -1,0 +1,57 @@
+# Verification ledger
+
+Linux runs with Node 24 and Go 1.26.12
+
+- npm run check — strict TypeScript passed.
+- npm test — name and traversal checks, keep-both naming, sort, hidden files, byte formatting and comparison passed.
+- npx expo-doctor@latest — 20/20 after installing expo-font and using Node proxy support.
+- npx expo prebuild -p ios --no-install, Expo module resolution and python3 scripts/check-ios.py — generated base files, PortCore discovery, base privacy declarations and empty base entitlements checked. No CocoaPods compilation.
+- npx expo export -p ios — production Hermes bundle generated.
+- In engine, go vet ./... and go test -race -v ./... — local files, 128 MiB sparse source copy with read-back, collision, size mismatch, failure cleanup, cancellation, corrupt read-back, ZIP round trip and traversal, bridge serialization and redaction passed. Local TLS WebDAV exercised PROPFIND, PUT, GET, collision and bad credentials. Local SFTP exercised password, read/write, duplicate create, first-use and changed pin rejection.
+- TestSMBLoopback and TestSaveSMB are opt-in. Install github.com/macos-fuse-t/go-smb2@v0.0.0-20260921092600-277a93004112 using go install outside the app module. Run bash scripts/test-smb.sh. In 0.3.0 the fixture passed create, list, read, staged publish, refusal to replace an existing name through both the guarded publish and the raw non-replacing rename, recovery of a complete partial, edit in place with backup and rename. The server fixture is not linked to the app.
+- GOOS=ios GOARCH=arm64 CGO_ENABLED=0 go build . passed for engine. gobind -lang=objc . generated EngineRun, EngineProgress and EngineCancel. No Apple SDK or Swift compilation was performed.
+
+## Required before beta
+
+1. Run scripts/mac.sh. Check launch and PortCore binding, simulator accessibility labels, icon, dark/light, Dynamic Type, iPhone including compact widths, iPhone Duo when a target is available, iPad multitasking, landscape, keyboard and pointer. Capture and inspect screenshots at each size.
+2. On physical devices test Files permissions, iCloud downloads, external media removal, protected-data lock, native sheets, Keychain deletion, biometric cancellation, app switcher privacy and stale references. Check Trash recovery and collision handling from concurrent processes.
+3. Test SFTP encrypted keys and rotation, SMB 2 and 3 separately with real server fixtures, Nextcloud, invalid certificates, network changes, near-full disk, multi-GB media, unknown lengths, cold termination and remote-to-remote hashes. Review memory, CPU, timeouts and partial files. No production endpoints.
+4. Exercise malformed archive headers, CRC, symlinks, expansion, Unicode normalization and duplicate paths. Test media cancellation, metadata, offline access after reboot, history tampering and repeated imports.
+5. Validate actual Release binary, signing, App Store privacy and export disclosures, entitlement sets, crash handling and absence of debug purchase preview. Current tests do not verify these.
+
+## 0.2.0 checks
+
+Added tests covering active pause and cancellation, staged SFTP publish and collision, HTTPS WebDAV failed MOVE, retry with a changed source, verified recovery, reserved URL characters, selected ZIP extraction, conflicting member names and a read-only folder fixture. Swift sources were parsed with the ast-grep Swift grammar. This is only a syntax check. The bookmark, picker, native coordinator and app-switcher code need Xcode and device tests. The SMB library uses a replacing rename, so that method is deliberately never called. Test double-disconnect, server-side collision races and partial cleanup before enabling unrestricted use.
+
+## 0.3.0 checks
+
+Linux with Node 22.24 and Go 1.27.5 locally, Node 24 and Go 1.26.12 in the GitHub Actions checks job.
+
+- npm run check and npm test passed, including backup naming and reference retargeting after renames.
+- go vet and go test -race passed for: staged SMB publication (fixture, opt-in), conflict-checked save with backup on local, SFTP, WebDAV and SMB, refusal of a stale editor, refusal to reuse a backup name, restore when the final rename fails, the stranded-backup report when the restore also fails, non-replacing rename, denial of save and rename on read-only folders and S3, breadth-first tree listing that ignores symlinks, the 10,000 entry budget, batch folder creation that validates every path before creating any and refuses an existing folder, the stall watchdog including pause and active flow, and a WebDAV download that stops sending, which is reported as stalled and leaves no local partial.
+- S3 was exercised only against an in-process fake over TLS: create-only write, refusal to replace through both single PUT and multipart completion, read, folder markers, refusal to create a folder over an existing object, marker or populated prefix, listing with a bucket prefix, bad credentials, plain HTTP refusal, a 40 MiB multipart upload with read-back, a verified download and rejection of wrong source sizes. Signature verification by a real service was not tested.
+- Hardening tests passed: archives with a symbolic link member, names that collide after Unicode normalization, a forged central directory size, absolute, backslash, dot-segment, NUL and colon names and truncated input are refused before any output is created, a member with a bad CRC fails extraction, and extraction never enters an existing folder. An SFTP server that drops the connection mid-upload leaves only the staged partial, never the final name. Recovery refuses that incomplete partial without deleting it, a retry as a new copy succeeds beside it and a complete partial is recovered. With PORT21_TMPFS=1 as root, a copy onto a full 2 MiB volume fails, leaves no partial, and leaves the source and existing files intact.
+- With PORT21_LARGE=1 a sparse 4.2 GiB file was copied to the SFTP fixture with staging and read-back in about a minute, with matching SHA-256 on both sides and no staging file left.
+- GOOS=ios GOARCH=arm64 CGO_ENABLED=0 go build passed with the S3 client and the vendored SMB library. gobind generated EngineRun, EnginePause, EngineProgress and EngineCancel.
+
+Not verified in 0.3.0: every Swift change, the photo backup ledger, Keychain orphan cleanup, the app lock changes, the folder copy and editor interface, and any real SMB, S3, SFTP or WebDAV server beyond the fixtures.
+
+## macOS CI
+
+.github/workflows/ios.yml runs on pushes to main and claude/ branches. The checks job repeats the Linux checks. The simulator job on a GitHub macOS runner runs scripts/ci.sh: build the XCFramework with gomobile, expo prebuild with CocoaPods, scripts/check-ios.py, an unsigned Release build for the iOS simulator, a search of the built app for the DEBUG purchase preview marker, launch on one iPhone and one iPad simulator in light and dark appearance with screenshots, and an optional Maestro tour in .maestro/tour.yaml. Logs and screenshots are uploaded as the simulator-evidence artifacts for 14 days. No signing, Apple account or Expo service is involved. A simulator proves compilation, linking, launch and layout only.
+
+### First native results, 28 December 2026
+
+Run on the macos-26 arm64 runner with macOS 26.7.3, Xcode 26.6, Node 24.24, Go 1.26.12 and CocoaPods 1.17, commit "Require Xcode 26 in CI and documentation".
+
+- gomobile bind produced Engine.xcframework for device and simulator.
+- expo prebuild and pod install completed and scripts/check-ios.py passed against the generated project.
+- The unsigned Release simulator build compiled and linked, including PortModule.swift and FolderAccess.swift against the Apple SDK with no warnings in those two files. The app bundle is about 40 MB.
+- The built app does not contain the DEBUG purchase preview marker. No Debug build was made as a positive control for that search.
+- The app installed, launched and was still running after 20 seconds on one iPhone and one iPad simulator, in light and dark appearance, with no crash report. Home screenshots were inspected: PortCore loaded, free space is reported, the tab bar is used on iPhone and the sidebar on iPad.
+- Xcode 16.4 on macos-15 cannot build the project because Expo SDK 58 packages need Swift tools 6.2. The hosted arm64 pool behind macos-latest was cancelled three times for lack of capacity, so the workflow offers the job to macos-latest, macos-26 and macos-26-intel.
+
+- The macos-26-intel runner also compiled, linked and launched the app on x86_64 simulators. It is several times slower.
+- The Maestro tour ran on iPhone and iPad simulators in dark appearance through ten screens: Home, Browse, dual panes, the New menu, the editor, Save as, Browse with the saved file, Transfers, Favorites and Settings. Screenshots were inspected and show the expected layouts, with stacked panes and a tab bar on iPhone and side-by-side panes with the sidebar on iPad. Saving Untitled.txt from the editor created the file through the Swift bridge and the Go engine and it appeared in the listing with size, date and mode. That is the only native file operation exercised so far. The typed text did not reach the editor, so the saved file was empty. The tour stopped at Analyze device files, so the storage report, the connection form and landscape were not captured.
+
+This is simulator evidence only. No picker, Keychain write, authentication prompt, transfer, purchase or extension has been exercised natively, and nothing has run on a physical device.

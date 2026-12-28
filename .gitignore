@@ -1,0 +1,14 @@
+node_modules/
+/ios/
+!modules/port21/ios/
+.expo/
+dist/
+*.xcframework/
+.env*
+*.p8
+*.p12
+*.mobileprovision
+
+*.tgz
+
+ci-out/
