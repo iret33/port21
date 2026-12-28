@@ -77,3 +77,7 @@ scripts/test-samba.sh starts Samba 4.19.5 on loopback with mandatory signing, SM
 - scripts/test-apache-dav.sh starts Apache 2.4.58 with mod_dav over HTTPS with basic authentication and a throwaway certificate and runs TestRealDAV. Passed: rejection of bad credentials, If-None-Match create-only PUT, MOVE with Overwrite F refusing an existing target, MKCOL refusing an existing folder, PROPFIND listing, edit in place with backup and rename. Nextcloud and ownCloud remain untested.
 
 All three real-server scripts need root and use only temporary folders on loopback.
+
+### Real MinIO, 28 December 2026
+
+scripts/test-minio.sh starts a MinIO server built from source with go install, over HTTPS on loopback with throwaway credentials and certificate, and runs TestRealS3. Passed: a wrong secret fails signature verification, create-only single PUT, refusal to replace through single PUT and through multipart completion, folder markers, a 40 MiB multipart upload with read-back, a verified download with matching SHA-256, tree listing under a bucket prefix and denial of rename. This is the first check of request signing and conditional writes against real S3 server software. Amazon S3, Cloudflare R2 and Backblaze B2 remain untested, and B2 in particular must be checked for If-None-Match support before relying on collision protection there.

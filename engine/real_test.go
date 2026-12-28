@@ -113,3 +113,70 @@ func TestRealDAV(t *testing.T) {
 	exerciseCreateOnly(t, s)
 	exerciseSave(t, "", s)
 }
+
+func TestRealS3(t *testing.T) {
+	host := os.Getenv("PORT21_S3_HOST")
+	if host == "" {
+		t.Skip("run scripts/test-minio.sh")
+	}
+	pem, e := os.ReadFile(os.Getenv("PORT21_S3_CA"))
+	check(t, e)
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem) {
+		t.Fatal("bad CA file")
+	}
+	s3Transport = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}
+	defer func() { s3Transport = nil }()
+	s := endpoint{Kind: "S3", Host: host, Base: os.Getenv("PORT21_S3_BUCKET") + "/home", User: os.Getenv("PORT21_S3_KEY"), Password: os.Getenv("PORT21_S3_SECRET"), Domain: "us-east-1"}
+	root := t.TempDir()
+	do := func(q request) (any, error) { q.From = s; return run(root, q) }
+
+	bad := s
+	bad.Password = "wrong-secret-wrong-secret"
+	if _, e = run(root, request{Op: "list", From: bad}); e != denied {
+		t.Fatal("a wrong secret must fail signature verification", e)
+	}
+	_, e = do(request{Op: "write", Path: "note.txt", Text: "hello"})
+	check(t, e)
+	if _, e = do(request{Op: "write", Path: "note.txt", Text: "other"}); e != collision {
+		t.Fatal("single PUT replaced an object", e)
+	}
+	if v, _ := do(request{Op: "text", Path: "note.txt"}); v != "hello" {
+		t.Fatal("object content", v)
+	}
+	_, e = do(request{Op: "mkdir", Path: "docs"})
+	check(t, e)
+	if _, e = do(request{Op: "mkdir", Path: "docs"}); e != collision {
+		t.Fatal("folder marker replaced", e)
+	}
+	// Multipart upload, read-back verification and a second attempt.
+	data := make([]byte, 40<<20+17)
+	rand.Read(data[:2<<20])
+	check(t, os.WriteFile(root+"/big.bin", data, 0600))
+	_, e = run(root, request{Op: "copy", Path: "big.bin", To: "docs/big.bin", Size: int64(len(data)), Dest: s})
+	check(t, e)
+	if _, e = run(root, request{Op: "copy", Path: "big.bin", To: "docs/big.bin", Size: int64(len(data)), Dest: s}); e != collision {
+		t.Fatal("multipart upload replaced an object", e)
+	}
+	_, e = run(root, request{Op: "copy", Path: "docs/big.bin", To: "back.bin", Size: int64(len(data)), From: s})
+	check(t, e)
+	a, e := run(root, request{Op: "hash", Path: "big.bin"})
+	check(t, e)
+	b, e := run(root, request{Op: "hash", Path: "back.bin"})
+	check(t, e)
+	if a != b {
+		t.Fatal("round trip digest mismatch")
+	}
+	v, e := do(request{Op: "tree"})
+	check(t, e)
+	names := []string{}
+	for _, r := range v.([]item) {
+		names = append(names, r.Name)
+	}
+	if strings.Join(names, ",") != "docs,note.txt,docs/big.bin" {
+		t.Fatal(names)
+	}
+	if _, e = do(request{Op: "rename", Path: "note.txt", To: "moved.txt"}); e != denied {
+		t.Fatal(e)
+	}
+}
