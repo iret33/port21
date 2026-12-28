@@ -81,3 +81,19 @@ All three real-server scripts need root and use only temporary folders on loopba
 ### Real MinIO, 28 December 2026
 
 scripts/test-minio.sh starts a MinIO server built from source with go install, over HTTPS on loopback with throwaway credentials and certificate, and runs TestRealS3. Passed: a wrong secret fails signature verification, create-only single PUT, refusal to replace through single PUT and through multipart completion, folder markers, a 40 MiB multipart upload with read-back, a verified download with matching SHA-256, tree listing under a bucket prefix and denial of rename. This is the first check of request signing and conditional writes against real S3 server software. Amazon S3, Cloudflare R2 and Backblaze B2 remain untested, and B2 in particular must be checked for If-None-Match support before relying on collision protection there.
+
+### Simulator integration passed, 28 December 2026
+
+Run on the macos-26 arm64 runner with an ad hoc signed Release build. The Maestro flow completed and every on-disk check passed:
+
+- Upload from the local pane to the SFTP fixture was staged, verified and published with exact content, with no partial left on the server.
+- Download of a server file arrived in the app's Documents folder with exact content.
+- Download folder offline recreated the docs tree including the nested file.
+- Rename on the server moved the file and left no source.
+- Edit in place changed the server file and kept the original as from-server.backup-DATE-TIME.txt.
+- After stopping and relaunching the app, the saved connection opened and listed the server again, so the Keychain record persists and is read back.
+- The system password manager prompt did not appear with the field hints in place.
+
+Screenshots of each step were inspected. This proves the Swift bridge, Keychain, Go engine and scheduler work together natively in a simulator against a loopback SFTP server. It does not cover SMB, WebDAV or S3 from inside the app, pause, cancel, recovery, large files, app termination during a transfer, or any physical device.
+
+The checks job also ran the Samba, OpenSSH and Apache certification scripts on GitHub's Linux runner and passed.
