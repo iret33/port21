@@ -1,0 +1,53 @@
+name: ios
+on:
+  push:
+    branches: [main, "claude/**"]
+  workflow_dispatch:
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: engine/go.mod, cache-dependency-path: engine/go.sum }
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: cd engine && go vet ./... && go test -race ./...
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: engine/go.mod, cache-dependency-path: engine/go.sum }
+      - name: Toolchain
+        run: bash scripts/ci.sh toolchain
+      - name: JavaScript dependencies
+        run: bash scripts/ci.sh npm
+      - name: Go engine XCFramework
+        run: bash scripts/ci.sh engine
+      - name: Prebuild and pods
+        run: bash scripts/ci.sh prebuild
+      - name: Compile for simulator
+        run: bash scripts/ci.sh build
+      - name: Launch and capture
+        run: bash scripts/ci.sh launch
+      - name: Report
+        if: always()
+        run: bash scripts/ci.sh report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-evidence
+          path: ci-out
+          retention-days: 14
