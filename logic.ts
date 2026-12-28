@@ -86,3 +86,36 @@ export function compare(left: Entry[], right: Entry[]) {
     return reason ? [{ name, reason }] : [];
   });
 }
+
+// Timestamped sibling name for the version an in-place save preserves.
+export function backupName(name: string, at: Date) {
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 ? name.slice(dot) : "";
+  const stamp = at
+    .toISOString()
+    .slice(0, 19)
+    .replace(/[-:]/g, "")
+    .replace("T", "-");
+  return name.slice(0, name.length - ext.length) + ".backup-" + stamp + ext;
+}
+
+// Keeps saved references valid after a rename or move inside one location.
+// A null target drops references to the entry and anything beneath it.
+export function retarget(
+  refs: Ref[],
+  id: string,
+  from: string,
+  to: string | null,
+): Ref[] {
+  return refs.flatMap((r) => {
+    const inside = r.path.startsWith(from + "/");
+    if (r.id !== id || (r.path !== from && !inside)) return [r];
+    if (to === null) return [];
+    const path = to + r.path.slice(from.length);
+    return [
+      inside
+        ? { ...r, path }
+        : { ...r, path, entry: { ...r.entry, Name: to.split("/").pop()! } },
+    ];
+  });
+}

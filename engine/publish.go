@@ -86,3 +86,64 @@ func recoverUpload(ctx context.Context, p, d *provider, q request) error {
 	}
 	return d.publish(stage, q.To)
 }
+
+var conflict = errors.New("File changed since it was opened. Save as a new file instead.")
+var stranded = errors.New("Save interrupted. The previous version is under its backup name.")
+
+// saveEdit replaces an edited text file only when its content still matches
+// what the editor opened. The previous version is kept under q.To. Every
+// step uses create-only writes and non-replacing renames.
+func saveEdit(ctx context.Context, t *task, d *provider, q request) (any, error) {
+	if d.rename == nil {
+		return nil, denied
+	}
+	if q.Expect == "" || q.To == "" || q.To == "." || q.Path == "." || q.To == q.Path {
+		return nil, unsafePath
+	}
+	stage, e := stageName(q.Path, q.Ticket)
+	if e != nil || q.Ticket == "" {
+		return nil, unsafePath
+	}
+	unchanged := func() error {
+		sum, e := digest(ctx, d, q.Path)
+		if e != nil {
+			return e
+		}
+		if sum != q.Expect {
+			return conflict
+		}
+		return nil
+	}
+	if e = unchanged(); e != nil {
+		return nil, e
+	}
+	h := sha256.New()
+	size := int64(len(q.Text))
+	if e = d.put(stage, counter{ctx, io.TeeReader(strings.NewReader(q.Text), h), t}, size); e != nil {
+		return nil, e
+	}
+	want := fmt.Sprintf("%x", h.Sum(nil))
+	got, e := digest(ctx, d, stage)
+	if e != nil {
+		return nil, e
+	}
+	if got != want {
+		return nil, damaged
+	}
+	if e = unchanged(); e != nil {
+		return nil, e
+	}
+	if e = ctx.Err(); e != nil {
+		return nil, e
+	}
+	if e = d.rename(q.Path, q.To); e != nil {
+		return nil, e
+	}
+	if e = d.rename(stage, q.Path); e != nil {
+		if d.rename(q.To, q.Path) != nil {
+			return nil, stranded
+		}
+		return nil, e
+	}
+	return want, nil
+}

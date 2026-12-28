@@ -49,7 +49,7 @@ func network(ctx context.Context, s endpoint) (*provider, error) {
 	var open func(string, int, os.FileMode) (io.ReadWriteCloser, error)
 	var mkdir func(string) error
 	var done func()
-	var publish func(string, string) error
+	var publish, unguarded func(string, string) error
 	name := func(p string) string { return path.Join("/", s.Base, p) }
 	if s.Kind == "SFTP" {
 		auth := ssh.Password(s.Password)
@@ -108,11 +108,31 @@ func network(ctx context.Context, s endpoint) (*provider, error) {
 		ls = share.ReadDir
 		mkdir = func(p string) error { return share.Mkdir(p, 0700) }
 		open = func(p string, f int, m os.FileMode) (io.ReadWriteCloser, error) { return share.OpenFile(p, f, m) }
+		// Share.Rename replaces an existing target, so only the vendored
+		// non-replacing variant is used. The Lstat is a second guard for
+		// servers that ignore the ReplaceIfExists flag.
+		publish = func(tmp, to string) error {
+			var status *smb.ResponseError
+			if _, e := share.Lstat(name(to)); e == nil {
+				return collision
+			} else if !errors.Is(e, os.ErrNotExist) && !(errors.As(e, &status) && status.Code == 0xC000000F) { // STATUS_NO_SUCH_FILE
+				return e
+			}
+			e := share.RenameNoReplace(name(tmp), name(to))
+			if e != nil {
+				// Some servers answer a refused rename with access denied.
+				if _, x := share.Lstat(name(to)); x == nil {
+					return collision
+				}
+			}
+			return e
+		}
+		unguarded = func(a, b string) error { return share.RenameNoReplace(name(a), name(b)) }
 		done = func() { share.Umount(); session.Logoff() }
 	}
 	raw.SetDeadline(time.Time{})
 	ok = true
-	return &provider{publish: publish, close: func() { raw.SetDeadline(time.Now().Add(2 * time.Second)); done(); closeConn() },
+	return &provider{publish: publish, rename: publish, raw: unguarded, close: func() { raw.SetDeadline(time.Now().Add(2 * time.Second)); done(); closeConn() },
 		list: func(p string) ([]item, error) {
 			a, e := ls(name(p))
 			out := []item{}
@@ -225,14 +245,14 @@ func dav(ctx context.Context, s endpoint) (*provider, error) {
 		}
 		return e
 	}
-	return &provider{close: client.CloseIdleConnections,
-		publish: func(tmp, to string) error {
-			r, e := do("MOVE", tmp, nil, 0, to)
-			if e == nil {
-				r.Close()
-			}
-			return e
-		},
+	move := func(tmp, to string) error {
+		r, e := do("MOVE", tmp, nil, 0, to)
+		if e == nil {
+			r.Close()
+		}
+		return e
+	}
+	return &provider{close: client.CloseIdleConnections, publish: move, rename: move,
 		put:   func(p string, b io.Reader, n int64) error { return send("PUT", p, b, n) },
 		mkdir: func(p string) error { return send("MKCOL", p, nil, 0) },
 		read:  func(p string) (io.ReadCloser, error) { return do("GET", p, nil, 0) },

@@ -215,7 +215,8 @@ func TestSMBLoopback(t *testing.T) {
 	if os.Getenv("PORT21_SMB_FIXTURE") != "1" {
 		t.Skip("requires disposable loopback SMB fixture")
 	}
-	p, e := network(t.Context(), endpoint{Kind: "SMB", Host: "127.0.0.1:18445", Base: "test", User: "a", Password: "a"})
+	s := endpoint{Kind: "SMB", Host: "127.0.0.1:18445", Base: "test", User: "a", Password: "a"}
+	p, e := network(t.Context(), s)
 	check(t, e)
 	defer p.close()
 	check(t, p.put("example.txt", strings.NewReader("ok"), 2))
@@ -224,13 +225,55 @@ func TestSMBLoopback(t *testing.T) {
 	if len(rows) != 1 || rows[0].Name != "example.txt" {
 		t.Fatal(rows)
 	}
-	f, e := p.read("example.txt")
-	check(t, e)
-	defer f.Close()
-	b, e := io.ReadAll(f)
-	check(t, e)
-	if string(b) != "ok" {
+	text := func(name string) string {
+		f, e := p.read(name)
+		check(t, e)
+		defer f.Close()
+		b, e := io.ReadAll(f)
+		check(t, e)
+		return string(b)
+	}
+	if text("example.txt") != "ok" {
 		t.Fatal("mismatch")
+	}
+	if p.publish == nil {
+		t.Fatal("SMB must stage")
+	}
+	// Staged upload publishes under the final name and leaves no partial.
+	check(t, writeVerified(t.Context(), &task{}, p, "staged.txt", rand.Text(), strings.NewReader("first"), 5))
+	if text("staged.txt") != "first" {
+		t.Fatal("staged content")
+	}
+	// A second upload to the same name must not replace it.
+	ticket := rand.Text()
+	if e := writeVerified(t.Context(), &task{}, p, "staged.txt", ticket, strings.NewReader("other"), 5); !errors.Is(e, collision) && !errors.Is(e, os.ErrExist) {
+		t.Fatal("SMB overwrite", e)
+	}
+	if text("staged.txt") != "first" {
+		t.Fatal("destination replaced")
+	}
+	// The raw non-replacing rename is refused by the server as well.
+	stage, _ := stageName("staged.txt", ticket)
+	if text(stage) != "other" {
+		t.Fatal("partial must remain for review")
+	}
+	if e := p.rename(stage, "staged.txt"); e == nil {
+		t.Fatal("server replaced on rename")
+	}
+	if text("staged.txt") != "first" {
+		t.Fatal("destination replaced by rename")
+	}
+	// Recovery publishes a complete partial under a free name.
+	root := t.TempDir()
+	check(t, os.WriteFile(root+"/src", []byte("other"), 0600))
+	if out := Run(root, `{"Op":"recover","Path":"src","To":"recovered.txt","Ticket":"`+ticket+`","Dest":{"Kind":"SMB","Host":"127.0.0.1:18445","Base":"test","User":"a","Password":"a"}}`); out != `{"value":null}` {
+		t.Fatal(out)
+	}
+	if out := Run(root, `{"Op":"recover","Path":"src","To":"staged.txt","Ticket":"`+ticket+`","Dest":{"Kind":"SMB","Host":"127.0.0.1:18445","Base":"test","User":"a","Password":"a"}}`); out == `{"value":null}` {
+		t.Fatal("recovered a missing partial")
+	}
+	if text("recovered.txt") != "other" || text("staged.txt") != "first" {
+		t.Fatal("recovery content")
 	}
 }
 

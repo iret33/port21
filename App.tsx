@@ -19,6 +19,8 @@ import { requireNativeModule } from "expo";
 import { SymbolView } from "expo-symbols";
 import { StatusBar } from "expo-status-bar";
 import {
+  backupName,
+  retarget,
   compare,
   bytes,
   join,
@@ -974,6 +976,7 @@ function LibraryScreen() {
     p: Place;
     name: string;
     body: string;
+    origin?: Place & { name: string; sum: string };
   } | null>(null);
   const [differences, showDifferences] = useState<ReturnType<
     typeof compare
@@ -1113,6 +1116,65 @@ function LibraryScreen() {
     }
     options(job.status, actions);
   }
+  const stageTicket = (to: Place) =>
+    lib.servers.some(
+      (s) => s.id === to.id && ["WebDAV", "SFTP", "SMB"].includes(s.kind),
+    )
+      ? api.ticket()
+      : undefined;
+  // Copies a folder tree into a new folder. Existing folders are never merged.
+  async function queueFolder(f: Ref, to: Place) {
+    if (isFolder(to))
+      throw Error("Read-only location. Use Export to Files on a local file.");
+    if (to.id === f.id && (to.path + "/").startsWith(f.path + "/"))
+      throw Error("Choose a destination outside this folder.");
+    const names = (await run<Entry[]>("list", to)).map((r) => r.Name);
+    const name = unique(f.entry.Name, names);
+    const rows = await run<Entry[]>("tree", f);
+    const files = rows.filter((r) => !r.Dir);
+    const size = files.reduce((n, r) => n + r.Size, 0);
+    if (to.id === "local" && size > api.space())
+      throw Error("Insufficient local space");
+    const confirmed = await new Promise<boolean>((resolve) =>
+      Alert.alert(
+        "Copy folder to " + label(to) + "?",
+        files.length +
+          " files · " +
+          bytes(size) +
+          (name === f.entry.Name
+            ? ""
+            : "\nA folder with this name exists. The copy is created as " +
+              name +
+              "."),
+        [
+          { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+          { text: "Copy", onPress: () => resolve(true) },
+        ],
+      ),
+    );
+    if (!confirmed) return;
+    const root = join(to.path, name);
+    await run("mkdirs", to, {
+      Selected: [
+        root,
+        ...rows.filter((r) => r.Dir).map((r) => root + "/" + r.Name),
+      ],
+    });
+    const jobs: Job[] = files.map((r) => ({
+      id: uid(),
+      ticket: stageTicket(to),
+      src: {
+        id: f.id,
+        path: f.path + "/" + r.Name,
+        entry: { ...r, Name: r.Name.split("/").pop()! },
+      },
+      dst: { id: to.id, path: root + "/" + r.Name },
+      status: "Queued",
+    }));
+    change((old) => ({ ...old, jobs: [...old.jobs, ...jobs] }));
+    refresh();
+    page(2);
+  }
   async function queue(files: Ref[], to: Place) {
     if (!files.length) return;
     if (isFolder(to))
@@ -1122,11 +1184,7 @@ function LibraryScreen() {
       const path = join(to.path, name);
       const job: Job = {
         id: uid(),
-        ticket: lib.servers.some(
-          (s) => s.id === to.id && ["WebDAV", "SFTP"].includes(s.kind),
-        )
-          ? api.ticket()
-          : undefined,
+        ticket: stageTicket(to),
         src: f,
         dst: { ...to, path },
         status: "Queued",
@@ -1187,16 +1245,23 @@ function LibraryScreen() {
     a[
       lib.favorites.some((v) => same(v, f)) ? "Remove favorite" : "Add favorite"
     ] = () => favorite(f);
+    if (e.Dir && !f.path.startsWith(".Trash")) {
+      if (dual) a["Copy folder to other pane"] = () => queueFolder(f, other);
+      if (!here) a["Download folder offline"] = () => queueFolder(f, local);
+    }
     if (!e.Dir) {
       if (dual) a["Copy to other pane"] = () => queue([f], other);
       if (!here) a["Download offline"] = () => queue([f], local);
       if (!isFolder(f)) a.Duplicate = () => queue([f], p);
       a["Edit as text"] = async () => {
-        const body = await run<string>("text", f);
+        const doc = await run<{ Text: string; Sum: string }>("edit", f);
         edit({
           p: isFolder(f) ? local : p,
-          body,
+          body: doc.Text,
           name: unique(e.Name, [e.Name]),
+          origin: isFolder(f)
+            ? undefined
+            : { id: f.id, path: f.path, name: e.Name, sum: doc.Sum },
         });
       };
       a["SHA-256"] = async () => {
@@ -1212,6 +1277,7 @@ function LibraryScreen() {
     if (here) {
       const move = async (dst: string) => {
         await api.move(f.path, dst);
+        follow(f, dst.startsWith(".Trash/") ? null : dst);
         refresh();
       };
       a.Rename = () => prompt("Rename", e.Name, (n) => move(join(p.path, n)));
@@ -1239,6 +1305,14 @@ function LibraryScreen() {
             },
           ]);
     }
+    if (!here && !isFolder(f))
+      a.Rename = () =>
+        prompt("Rename", e.Name, async (n) => {
+          const to = join(p.path, n);
+          await run("rename", f, { To: to });
+          follow(f, to);
+          refresh();
+        });
     a["Copy relative path"] = () => api.clipboard(f.path);
     a.Properties = () =>
       Alert.alert(
@@ -1252,6 +1326,44 @@ function LibraryScreen() {
         ].join("\n"),
       );
     options(e.Name, a, anchor);
+  }
+  function follow(f: Place, to: string | null) {
+    change((old) => ({
+      ...old,
+      favorites: retarget(old.favorites, f.id, f.path, to),
+      recent: retarget(old.recent, f.id, f.path, to),
+    }));
+  }
+  function saveInPlace() {
+    const draft = editor,
+      origin = editor?.origin;
+    if (!draft || !origin) return;
+    const backup = backupName(origin.name, new Date());
+    Alert.alert(
+      "Save changes to " + origin.name + "?",
+      "The previous version is kept as " + backup + ".",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Save",
+          onPress: () =>
+            attempt(async () => {
+              const sum = await run<string>("save", origin, {
+                Text: draft.body,
+                Expect: origin.sum,
+                Ticket: api.ticket(),
+                To: join(parent(origin.path), backup),
+              });
+              edit((now) =>
+                now && now.origin?.path === origin.path
+                  ? { ...now, origin: { ...origin, sum } }
+                  : now,
+              );
+              refresh();
+            }),
+        },
+      ],
+    );
   }
   function isFolder(p: Place) {
     return lib.servers.some((s) => s.id === p.id && s.kind === "Folder");
@@ -1460,8 +1572,12 @@ function LibraryScreen() {
                 })
               }
             />
+            {editor.origin && (
+              <Button name="checkmark" label="Save" go={saveInPlace} />
+            )}
             <Button
-              name="checkmark"
+              name="doc.badge.plus"
+              small={!!editor.origin}
               label="Save as"
               go={() =>
                 prompt("Save a new file", editor.name, async (n) => {
@@ -1477,7 +1593,12 @@ function LibraryScreen() {
             />
           </View>
           <Text style={hint}>
-            {label(editor.p)} / {editor.name}
+            {editor.origin
+              ? label(editor.origin) +
+                " / " +
+                editor.origin.path +
+                " · Save keeps the previous version as a backup"
+              : label(editor.p) + " / " + editor.name}
           </Text>
           <TextInput
             multiline
@@ -1760,8 +1881,8 @@ function LibraryScreen() {
               <>
                 <Text style={hint}>
                   Keep port21 open. Copies run one at a time and verify by
-                  reading back the destination. SFTP and WebDAV stage uploads
-                  before publishing. An interruption can leave partial files.
+                  reading back the destination. Server uploads are staged and
+                  verified before publishing. An interruption can leave partial files.
                 </Text>
                 <Button
                   name={lib.paused ? "play.fill" : "pause.fill"}

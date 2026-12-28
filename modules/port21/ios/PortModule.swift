@@ -283,7 +283,8 @@ public class PortModule: Module {
         do {
           let id = "port21.pro.lifetime"
           #if DEBUG
-          if action == "preview" { promise.resolve(true); return }
+          // The long literal is searched for in Release binaries by scripts/ci.sh.
+          if action == "port21-debug-entitlement-preview" { promise.resolve(true); return }
           #endif
           if action == "restore" { try await AppStore.sync() }
           if action == "buy" {

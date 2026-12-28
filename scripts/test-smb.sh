@@ -7,4 +7,4 @@ pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 sleep 1
 kill -0 "$pid"
-PORT21_SMB_FIXTURE=1 go test -v -run TestSMBLoopback -timeout 20s -count=1
+PORT21_SMB_FIXTURE=1 go test -v -run "TestSMBLoopback|TestSaveSMB" -timeout 30s -count=1

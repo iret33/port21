@@ -58,6 +58,12 @@ launch)
   [ -n "$app" ] || { echo "No app product" | tee "$log"; exit 1; }
   {
     du -sh "$app"
+    if grep -rqa "port21-debug-entitlement-preview" "$app"; then
+      echo "error: DEBUG purchase preview is present in the Release app"
+      echo dead >"$out/dead-preview"
+    else
+      echo "Release app carries no purchase preview marker"
+    fi
     for kind in iPhone iPad; do
       udid="$(pick "$kind")"
       [ -n "$udid" ] || { echo "No $kind simulator"; continue; }

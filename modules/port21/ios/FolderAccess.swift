@@ -18,7 +18,7 @@ enum FolderAccess {
   }
 
   static func read(_ source: [String: String], params: [String: Any], perform: (URL) throws -> String) throws -> String {
-    guard let op = params["Op"] as? String, ["list","hash","text","copy","recover"].contains(op),
+    guard let op = params["Op"] as? String, ["list","tree","hash","text","edit","copy","recover"].contains(op),
           let encoded = source["Bookmark"], let data = Data(base64Encoded: encoded),
           let path = params["Path"] as? String else { throw GrantError.invalid }
     var stale = false
