@@ -4,7 +4,7 @@ appId: app.port21.mobile
 ---
 - launchApp
 - extendedWaitUntil:
-    visible: "On My Device"
+    visible: ".*On My Device.*"
     timeout: 60000
 - takeScreenshot: 01-home
 - tapOn: "Browse"
