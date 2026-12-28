@@ -43,7 +43,7 @@ build)
   set +e
   xcodebuild -workspace ios/port21.xcworkspace -scheme port21 -configuration Release \
     -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-    -derivedDataPath "$out/derived" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
+    -derivedDataPath "$out/derived" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" \
     build >"$log" 2>&1
   code=$?
   set -e
