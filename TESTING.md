@@ -39,3 +39,16 @@ Not verified in 0.3.0: every Swift change, the photo backup ledger, Keychain orp
 ## macOS CI
 
 .github/workflows/ios.yml runs on pushes to main and claude/ branches. The checks job repeats the Linux checks. The simulator job on a GitHub macOS runner runs scripts/ci.sh: build the XCFramework with gomobile, expo prebuild with CocoaPods, scripts/check-ios.py, an unsigned Release build for the iOS simulator, a search of the built app for the DEBUG purchase preview marker, launch on one iPhone and one iPad simulator in light and dark appearance with screenshots, and an optional Maestro tour in .maestro/tour.yaml. Logs and screenshots are uploaded as the simulator-evidence artifacts for 14 days. No signing, Apple account or Expo service is involved. A simulator proves compilation, linking, launch and layout only.
+
+### First native results, 28 December 2026
+
+Run on the macos-26 arm64 runner with macOS 26.7.3, Xcode 26.6, Node 24.24, Go 1.26.12 and CocoaPods 1.17, commit "Require Xcode 26 in CI and documentation".
+
+- gomobile bind produced Engine.xcframework for device and simulator.
+- expo prebuild and pod install completed and scripts/check-ios.py passed against the generated project.
+- The unsigned Release simulator build compiled and linked, including PortModule.swift and FolderAccess.swift against the Apple SDK with no warnings in those two files. The app bundle is about 40 MB.
+- The built app does not contain the DEBUG purchase preview marker. No Debug build was made as a positive control for that search.
+- The app installed, launched and was still running after 20 seconds on one iPhone and one iPad simulator, in light and dark appearance, with no crash report. Home screenshots were inspected: PortCore loaded, free space is reported, the tab bar is used on iPhone and the sidebar on iPad.
+- Xcode 16.4 on macos-15 cannot build the project because Expo SDK 58 packages need Swift tools 6.2. The hosted arm64 pool behind macos-latest was cancelled three times for lack of capacity, so the workflow offers the job to macos-latest, macos-26 and macos-26-intel.
+
+This is simulator evidence only. No picker, Keychain write, authentication prompt, transfer, purchase or extension has been exercised natively, and nothing has run on a physical device.
