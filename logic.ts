@@ -119,3 +119,30 @@ export function retarget(
     ];
   });
 }
+
+// Plans a folder copy from a breadth-first listing with relative names:
+// the folders to create, parents first, and one source/target pair per file.
+export function planFolderCopy(rows: Entry[], source: Place, root: string) {
+  for (const r of rows)
+    if (
+      r.Name.split("/").some((part) => !part || part === "." || part === "..")
+    )
+      throw Error("Folder contains a name that cannot be copied.");
+  return {
+    folders: [
+      root,
+      ...rows.filter((r) => r.Dir).map((r) => root + "/" + r.Name),
+    ],
+    files: rows
+      .filter((r) => !r.Dir)
+      .map((r) => ({
+        src: {
+          id: source.id,
+          path: source.path + "/" + r.Name,
+          entry: { ...r, Name: r.Name.split("/").pop()! },
+        },
+        path: root + "/" + r.Name,
+      })),
+    size: rows.reduce((n, r) => n + (r.Dir ? 0 : r.Size), 0),
+  };
+}

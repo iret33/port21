@@ -20,6 +20,7 @@ import { SymbolView } from "expo-symbols";
 import { StatusBar } from "expo-status-bar";
 import {
   backupName,
+  planFolderCopy,
   retarget,
   compare,
   bytes,
@@ -1213,17 +1214,16 @@ function LibraryScreen() {
       throw Error("Choose a destination outside this folder.");
     const names = (await run<Entry[]>("list", to)).map((r) => r.Name);
     const name = unique(f.entry.Name, names);
-    const rows = await run<Entry[]>("tree", f);
-    const files = rows.filter((r) => !r.Dir);
-    const size = files.reduce((n, r) => n + r.Size, 0);
-    if (to.id === "local" && size > api.space())
+    const root = join(to.path, name);
+    const plan = planFolderCopy(await run<Entry[]>("tree", f), f, root);
+    if (to.id === "local" && plan.size > api.space())
       throw Error("Insufficient local space");
     const confirmed = await new Promise<boolean>((resolve) =>
       Alert.alert(
         "Copy folder to " + label(to) + "?",
-        files.length +
+        plan.files.length +
           " files · " +
-          bytes(size) +
+          bytes(plan.size) +
           (name === f.entry.Name
             ? ""
             : "\nA folder with this name exists. The copy is created as " +
@@ -1236,22 +1236,12 @@ function LibraryScreen() {
       ),
     );
     if (!confirmed) return;
-    const root = join(to.path, name);
-    await run("mkdirs", to, {
-      Selected: [
-        root,
-        ...rows.filter((r) => r.Dir).map((r) => root + "/" + r.Name),
-      ],
-    });
-    const jobs: Job[] = files.map((r) => ({
+    await run("mkdirs", to, { Selected: plan.folders });
+    const jobs: Job[] = plan.files.map((file) => ({
       id: uid(),
       ticket: stageTicket(to),
-      src: {
-        id: f.id,
-        path: f.path + "/" + r.Name,
-        entry: { ...r, Name: r.Name.split("/").pop()! },
-      },
-      dst: { id: to.id, path: root + "/" + r.Name },
+      src: file.src,
+      dst: { id: to.id, path: file.path },
       status: "Queued",
     }));
     change((old) => ({ ...old, jobs: [...old.jobs, ...jobs] }));

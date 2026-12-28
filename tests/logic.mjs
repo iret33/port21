@@ -66,3 +66,37 @@ test("references follow renames", () => {
     ["s:a/bc", "o:a/b"],
   );
 });
+import { planFolderCopy } from "../logic.ts";
+test("folder copy plan", () => {
+  const rows = [
+    { Name: "a", Dir: true, Size: 0 },
+    { Name: "top.txt", Dir: false, Size: 3 },
+    { Name: "a/deep", Dir: true, Size: 0 },
+    { Name: "a/deep/leaf.bin", Dir: false, Size: 5 },
+  ];
+  const plan = planFolderCopy(
+    rows,
+    { id: "s", path: "docs/src" },
+    "backup/src 2",
+  );
+  assert.deepEqual(plan.folders, [
+    "backup/src 2",
+    "backup/src 2/a",
+    "backup/src 2/a/deep",
+  ]);
+  assert.deepEqual(
+    plan.files.map((f) => [f.src.path, f.src.entry.Name, f.path]),
+    [
+      ["docs/src/top.txt", "top.txt", "backup/src 2/top.txt"],
+      ["docs/src/a/deep/leaf.bin", "leaf.bin", "backup/src 2/a/deep/leaf.bin"],
+    ],
+  );
+  assert.equal(plan.size, 8);
+  assert.throws(() =>
+    planFolderCopy(
+      [{ Name: "a/../b", Dir: false, Size: 1 }],
+      { id: "s", path: "x" },
+      "y",
+    ),
+  );
+});
