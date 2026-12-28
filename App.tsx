@@ -33,8 +33,11 @@ import {
 } from "./logic";
 type SymbolName = React.ComponentProps<typeof SymbolView>["name"];
 type Server = { id: string; name: string; kind: string };
+type Picked = { Name: string; Asset: string };
 type Job = {
   ticket?: string;
+  // Photo library identifier, recorded once this upload is verified.
+  asset?: string;
   recover?: boolean;
   id: string;
   src: Ref;
@@ -51,6 +54,11 @@ type Library = {
   lock: boolean;
   compact: boolean;
   showRecent: boolean;
+  // Keychain record IDs written before their connection was saved. Any that
+  // survive a crash are deleted on the next launch.
+  pending: string[];
+  // Per connection: photo asset identifier to the path of its verified copy.
+  backedUp: Record<string, Record<string, string>>;
 };
 const api = requireNativeModule<{
   run(s: string): Promise<string>;
@@ -58,7 +66,7 @@ const api = requireNativeModule<{
   save(s: string): Promise<void>;
   secret(id: string, s: string): Promise<void>;
   move(a: string, b: string): Promise<void>;
-  present(a: string, b: string): Promise<number | string[]>;
+  present(a: string, b: string): Promise<number | string[] | Picked[]>;
   forgetKey(): void;
   receiveShared(): Promise<number>;
   space(): number;
@@ -95,6 +103,8 @@ function initial(): Library {
     lock: false,
     compact: false,
     showRecent: true,
+    pending: [],
+    backedUp: {},
     ...JSON.parse(api.load()),
   };
   value.jobs = value.jobs.map((j) =>
@@ -481,7 +491,7 @@ function Pane({
         key={grid ? "grid" + Math.max(2, Math.floor(paneWidth / 108)) : "list"}
         numColumns={grid ? Math.max(2, Math.floor(paneWidth / 108)) : 1}
         data={shown}
-        keyExtractor={(e) => e.Name}
+        keyExtractor={(e) => (e.Dir ? "d:" : "f:") + e.Name}
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
           <Text style={{ color: c.muted, textAlign: "center", padding: 16 }}>
@@ -568,9 +578,11 @@ type Form = {
 function Connect({
   back,
   save,
+  track,
 }: {
   back: () => void;
   save: (s: Server) => void;
+  track: (id: string, pending: boolean) => void;
 }) {
   const c = useColors();
   const [form, update] = useState<Form>({
@@ -615,14 +627,18 @@ function Connect({
       throw Error("Enter an HTTPS folder URL without credentials or query.");
     if (form.Kind !== "WebDAV" && /[\s/@]/.test(form.Host))
       throw Error("Enter host or host:port.");
+    if (form.Kind === "S3" && (!form.Base.trim() || !form.Password))
+      throw Error("Enter a bucket and secret access key.");
     const id = uid();
     setBusy(true);
     try {
+      track(id, true);
       await api.secret(id, JSON.stringify({ ...form, Pin }));
       try {
         await run("list", { id, path: "." });
       } catch (e) {
         await api.secret(id, "");
+        track(id, false);
         throw e;
       }
       save({ id, name: form.Name, kind: form.Kind });
@@ -660,7 +676,7 @@ function Connect({
       </View>
       <Section>New connection</Section>
       <View style={{ ...row, flexWrap: "wrap" }}>
-        {["SFTP", "SMB", "WebDAV"].map((k) => (
+        {["SFTP", "SMB", "WebDAV", "S3"].map((k) => (
           <Button
             key={k}
             name="server.rack"
@@ -683,15 +699,24 @@ function Connect({
       {field("Name", "Label")}
       {field(
         "Host",
-        form.Kind === "WebDAV" ? "https://host/path/" : "Host or host:port",
+        form.Kind === "WebDAV"
+          ? "https://host/path/"
+          : form.Kind === "S3"
+            ? "Endpoint host, e.g. s3.amazonaws.com"
+            : "Host or host:port",
       )}
       {form.Kind !== "WebDAV" &&
         field(
           "Base",
-          form.Kind === "SMB" ? "Share name" : "Root folder (default /)",
+          form.Kind === "SMB"
+            ? "Share name"
+            : form.Kind === "S3"
+              ? "Bucket or bucket/folder"
+              : "Root folder (default /)",
         )}
       {form.Kind === "SMB" && field("Domain", "Domain (optional)")}
-      {field("User", "Username")}
+      {form.Kind === "S3" && field("Domain", "Region (optional)")}
+      {field("User", form.Kind === "S3" ? "Access key ID" : "Username")}
       {form.Kind === "SFTP" && (
         <Button
           name="key.fill"
@@ -707,7 +732,11 @@ function Connect({
       )}
       {field(
         "Password",
-        form.Key ? "Key passphrase (if encrypted)" : "Password",
+        form.Key
+          ? "Key passphrase (if encrypted)"
+          : form.Kind === "S3"
+            ? "Secret access key"
+            : "Password",
         true,
       )}
       <Text style={{ color: c.muted, marginTop: 20, lineHeight: 21 }}>
@@ -716,7 +745,9 @@ function Connect({
           ? "SMB requires signing. Traffic may be unencrypted. Use trusted networks or a VPN."
           : form.Kind === "SFTP"
             ? "Verify the server fingerprint on first use."
-            : "HTTPS only. Redirects are blocked."}
+            : form.Kind === "S3"
+              ? "HTTPS only. Use a key limited to one bucket. Works with Amazon S3, Cloudflare R2, Backblaze B2 and MinIO. Objects cannot be renamed or edited in place."
+              : "HTTPS only. Redirects are blocked."}
       </Text>
     </ScrollView>
   );
@@ -1019,6 +1050,24 @@ function LibraryScreen() {
   useEffect(() => {
     attempt(() => api.save(JSON.stringify(lib)));
   }, [lib]);
+  function track(id: string, pending: boolean) {
+    change((old) => ({
+      ...old,
+      pending: pending
+        ? [...old.pending, id]
+        : old.pending.filter((v) => v !== id),
+    }));
+  }
+  useEffect(() => {
+    // Remove Keychain records orphaned by a crash during connection setup.
+    const orphans = lib.pending.filter(
+      (id) => !lib.servers.some((s) => s.id === id),
+    );
+    attempt(async () => {
+      for (const id of orphans) await api.secret(id, "");
+      if (lib.pending.length) patch({ pending: [] });
+    });
+  }, []);
   useEffect(() => {
     const receive = () =>
       attempt(async () => {
@@ -1066,7 +1115,21 @@ function LibraryScreen() {
     }
     perform(j)
       .then(() => {
-        status(j.id, "Verified");
+        change((old) => ({
+          ...old,
+          jobs: old.jobs.map((v) =>
+            v.id === j.id ? { ...v, status: "Verified" } : v,
+          ),
+          backedUp: j.asset
+            ? {
+                ...old.backedUp,
+                [j.dst.id]: {
+                  ...old.backedUp[j.dst.id],
+                  [j.asset]: j.dst.path,
+                },
+              }
+            : old.backedUp,
+        }));
         refresh();
       })
       .catch((e) => status(j.id, e.message + " • inspect destination"))
@@ -1175,7 +1238,11 @@ function LibraryScreen() {
     refresh();
     page(2);
   }
-  async function queue(files: Ref[], to: Place) {
+  async function queue(
+    files: Ref[],
+    to: Place,
+    assets?: Map<string, string>,
+  ) {
     if (!files.length) return;
     if (isFolder(to))
       throw Error("Read-only location. Use Export to Files on a local file.");
@@ -1185,6 +1252,7 @@ function LibraryScreen() {
       const job: Job = {
         id: uid(),
         ticket: stageTicket(to),
+        asset: assets?.get(f.entry.Name) || undefined,
         src: f,
         dst: { ...to, path },
         status: "Queued",
@@ -1259,7 +1327,7 @@ function LibraryScreen() {
           p: isFolder(f) ? local : p,
           body: doc.Text,
           name: unique(e.Name, [e.Name]),
-          origin: isFolder(f)
+          origin: fixed(f)
             ? undefined
             : { id: f.id, path: f.path, name: e.Name, sum: doc.Sum },
         });
@@ -1305,7 +1373,7 @@ function LibraryScreen() {
             },
           ]);
     }
-    if (!here && !isFolder(f))
+    if (!here && !fixed(f))
       a.Rename = () =>
         prompt("Rename", e.Name, async (n) => {
           const to = join(p.path, n);
@@ -1365,17 +1433,29 @@ function LibraryScreen() {
       ],
     );
   }
+  // Read-only folders and object stores cannot rename or replace entries.
+  function fixed(p: Place) {
+    return lib.servers.some(
+      (s) => s.id === p.id && ["Folder", "S3"].includes(s.kind),
+    );
+  }
   function isFolder(p: Place) {
     return lib.servers.some((s) => s.id === p.id && s.kind === "Folder");
   }
   async function selectFolder(i: number) {
     const id = api.ticket();
+    track(id, true);
     const result = await api.present("folder", id);
-    if (Array.isArray(result) && result[0]) {
-      const server = { id, name: result[0], kind: "Folder" };
-      change((old) => ({ ...old, servers: [...old.servers, server] }));
+    const name = Array.isArray(result) ? result[0] : undefined;
+    if (typeof name === "string" && name) {
+      const server = { id, name, kind: "Folder" };
+      change((old) => ({
+        ...old,
+        servers: [...old.servers, server],
+        pending: old.pending.filter((v) => v !== id),
+      }));
       go(i, { id, path: "." });
-    }
+    } else track(id, false);
   }
   function locations(i: number) {
     const opts: Record<string, () => unknown> = {
@@ -1401,7 +1481,7 @@ function LibraryScreen() {
             "Back up selected photos here": () =>
               Alert.alert(
                 "Copy selected media?",
-                "Keeps local imports as well as verified server copies. Live Photo pairs and metadata are not guaranteed.",
+                "Items already verified on this connection are skipped. Keeps local imports as well as verified server copies. Nothing is removed from your photo library. Live Photo pairs and metadata are not guaranteed.",
                 [
                   { text: "Cancel" },
                   {
@@ -1422,15 +1502,39 @@ function LibraryScreen() {
   }
   async function pick(action: string, destination?: Place) {
     try {
-      const n = await api.present(action, "");
-      if (Array.isArray(n) && n.length && destination) {
-        const selected = new Set(n);
+      // For a backup, assets already verified on this connection are skipped.
+      const known =
+        action === "photos" && destination
+          ? JSON.stringify(Object.keys(lib.backedUp[destination.id] || {}))
+          : "";
+      const n = await api.present(action, known);
+      if (!Array.isArray(n)) {
+        if (n) go(0, local);
+        return;
+      }
+      const picked = n.map((v) =>
+        typeof v === "string" ? { Name: v, Asset: "" } : v,
+      );
+      const fresh = picked.filter((v) => v.Name);
+      const skipped = picked.length - fresh.length;
+      if (destination && fresh.length) {
+        const selected = new Map(fresh.map((v) => [v.Name, v.Asset]));
         const rows = await run<Entry[]>("list", local);
         await queue(
           rows.filter((r) => selected.has(r.Name)).map((r) => locate(local, r)),
           destination,
+          selected,
         );
-      } else if (Array.isArray(n) ? n.length : n) go(0, local);
+      } else if (fresh.length) go(0, local);
+      if (skipped)
+        Alert.alert(
+          "Already backed up",
+          skipped +
+            (skipped === 1 ? " item was" : " items were") +
+            " skipped because a verified copy was recorded on " +
+            label(destination || local) +
+            ".",
+        );
     } finally {
       refresh();
     }
@@ -1531,8 +1635,13 @@ function LibraryScreen() {
       <SafeAreaView style={[frame, { paddingHorizontal: 20 }]}>
         <Connect
           back={() => connect(null)}
+          track={track}
           save={(s) => {
-            patch({ servers: [...lib.servers, s] });
+            change((old) => ({
+              ...old,
+              servers: [...old.servers, s],
+              pending: old.pending.filter((v) => v !== s.id),
+            }));
             go(adding, { id: s.id, path: "." });
             connect(null);
           }}
@@ -1836,6 +1945,11 @@ function LibraryScreen() {
                                     (v) => v.id !== s.id,
                                   ),
                                   recent: l.recent.filter((v) => v.id !== s.id),
+                                  backedUp: Object.fromEntries(
+                                    Object.entries(l.backedUp).filter(
+                                      ([id]) => id !== s.id,
+                                    ),
+                                  ),
                                   jobs: l.jobs.filter(
                                     (j) =>
                                       j.src.id !== s.id && j.dst.id !== s.id,
@@ -1855,7 +1969,7 @@ function LibraryScreen() {
                   <Line
                     icon="network"
                     title="Connect a server"
-                    detail="SFTP, SMB or HTTPS WebDAV"
+                    detail="SFTP, SMB, HTTPS WebDAV or S3"
                     onPress={() => connect(0)}
                   />
                 )}
@@ -1997,6 +2111,31 @@ function LibraryScreen() {
                     } catch {}
                     go(0, { ...local, path: ".Trash" });
                   }}
+                />
+                <Line
+                  icon="photo.on.rectangle"
+                  title="Forget photo backup history"
+                  detail={
+                    Object.values(lib.backedUp).reduce(
+                      (n, v) => n + Object.keys(v).length,
+                      0,
+                    ) +
+                    " items recorded · server files stay in place"
+                  }
+                  onPress={() =>
+                    Alert.alert(
+                      "Forget photo backup history?",
+                      "Later backups will offer every selected item again. No files are removed.",
+                      [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "Forget",
+                          style: "destructive",
+                          onPress: () => patch({ backedUp: {} }),
+                        },
+                      ],
+                    )
+                  }
                 />
                 <Section>Privacy</Section>
                 <Line

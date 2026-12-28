@@ -152,6 +152,8 @@ func connect(ctx context.Context, root string, s endpoint) (*provider, error) {
 		return dav(ctx, s)
 	case "SFTP", "SMB":
 		return network(ctx, s)
+	case "S3":
+		return s3(ctx, s)
 	}
 	return nil, unsafePath
 }

@@ -66,7 +66,10 @@ private final class Presenter: NSObject, UIDocumentPickerDelegate, QLPreviewCont
   var folderID: String?
   var pickingKey = false
   var keyMaterial: String?
-  var photoNames: [String] = []
+  // One row per picked asset. An empty Name marks an asset that was skipped
+  // because its identifier was already recorded as backed up.
+  var photoRows: [[String: String]] = []
+  var photoSkip: Set<String> = []
   weak var previewController: QLPreviewController?
   var preview: URL?
   func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
@@ -118,15 +121,27 @@ private final class Presenter: NSObject, UIDocumentPickerDelegate, QLPreviewCont
     pending = nil
     copyNext(results[...], count: 0, promise: promise)
   }
-  private func copyNext(_ items: ArraySlice<PHPickerResult>, count: Int, promise: Promise?) {
-    guard let provider = items.first?.itemProvider else { promise?.resolve(photoNames); return }
+  private func copyNext(_ picked: ArraySlice<PHPickerResult>, count: Int, promise: Promise?) {
+    var items = picked
+    while let asset = items.first?.assetIdentifier, photoSkip.contains(asset) {
+      photoRows.append(["Name": "", "Asset": asset])
+      items = items.dropFirst()
+    }
+    guard let result = items.first else { promise?.resolve(photoRows); return }
+    let provider = result.itemProvider
     let type = provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) ? UTType.movie : .image
     provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
       do {
         guard let url else { throw Failure.invalid }
-        let name = UUID().uuidString + "." + url.pathExtension
+        // Keep the library's file name when it is usable and still free.
+        var stem = (provider.suggestedName ?? "").replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
+        while stem.hasPrefix(".") { stem.removeFirst() }
+        var name = stem.isEmpty ? UUID().uuidString : stem
+        if !url.pathExtension.isEmpty { name += "." + url.pathExtension }
+        if (try? safe(name)) == nil { name = UUID().uuidString + "." + url.pathExtension }
+        if files.fileExists(atPath: try safe(name).path) { name = String(UUID().uuidString.prefix(8)) + "-" + name }
         try files.copyItem(at: url, to: safe(name))
-        self.photoNames.append(name)
+        self.photoRows.append(["Name": name, "Asset": result.assetIdentifier ?? ""])
         self.copyNext(items.dropFirst(), count: count + 1, promise: promise)
       } catch { promise?.reject("photo", "Stopped after \(count) imports. Check available storage.") }
     }
@@ -223,8 +238,12 @@ public class PortModule: Module {
           picker.delegate = delegate
           vc.present(picker, animated: true)
         case "photos":
-          delegate.photoNames = []
-          var config = PHPickerConfiguration()
+          delegate.photoRows = []
+          // "path" optionally carries a JSON array of asset identifiers to skip.
+          delegate.photoSkip = Set((try? JSONSerialization.jsonObject(with: Data(path.utf8)) as? [String]) ?? [])
+          // The shared-library configuration exposes asset identifiers. The
+          // picker still runs out of process and needs no library permission.
+          var config = PHPickerConfiguration(photoLibrary: .shared())
           config.filter = .any(of: [.images, .videos])
           config.selectionLimit = 0
           config.preferredAssetRepresentationMode = .current
