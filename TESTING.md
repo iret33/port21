@@ -92,8 +92,12 @@ Run on the macos-26 arm64 runner with an ad hoc signed Release build. The Maestr
 - Rename on the server moved the file and left no source.
 - Edit in place changed the server file and kept the original as from-server.backup-DATE-TIME.txt.
 - After stopping and relaunching the app, the saved connection opened and listed the server again, so the Keychain record persists and is read back.
-- The system password manager prompt did not appear with the field hints in place.
+- Correction: the system password manager prompt still appeared in this run. The flow dismissed it with an optional tap, so it went unnoticed. A later run failed when the prompt arrived after that tap. See the next section.
 
 Screenshots of each step were inspected. This proves the Swift bridge, Keychain, Go engine and scheduler work together natively in a simulator against a loopback SFTP server. It does not cover SMB, WebDAV or S3 from inside the app, pause, cancel, recovery, large files, app termination during a transfer, or any physical device.
 
 The checks job also ran the Samba, OpenSSH and Apache certification scripts on GitHub's Linux runner and passed.
+
+### System password prompt, 29 December 2026
+
+The textContentType and autoComplete hints do not stop iOS from offering to save the server password. A run on 29 December failed because the Save Password prompt covered the server listing. The form now empties the secure field and lets that render before it is dismissed, on both Connect and Cancel. The integration flow records a screenshot if the prompt is ever visible and the on-disk checks fail the run in that case, so the prompt can no longer be dismissed silently. Whether the new approach works is decided by the next simulator run and must also be checked on a device.

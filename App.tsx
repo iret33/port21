@@ -649,7 +649,12 @@ function Connect({
         track(id, false);
         throw e;
       }
-      save({ id, name: form.Name, kind: form.Kind });
+      // iOS offers to store a password when a filled secure field leaves the
+      // screen. Empty it and let that render before the form is dismissed.
+      const server = { id, name: form.Name, kind: form.Kind };
+      update((old) => ({ ...old, Password: "" }));
+      await new Promise((done) => setTimeout(done, 120));
+      save(server);
     } catch (e) {
       const message = (e as Error).message;
       if (message.startsWith("SHA256:") && !Pin)
@@ -679,7 +684,15 @@ function Connect({
       automaticallyAdjustKeyboardInsets
     >
       <View style={{ ...row, justifyContent: "space-between" }}>
-        <Button name="xmark" label="Cancel" go={back} />
+        <Button
+          name="xmark"
+          label="Cancel"
+          go={async () => {
+            update((old) => ({ ...old, Password: "" }));
+            await new Promise((done) => setTimeout(done, 120));
+            back();
+          }}
+        />
         <Button
           name="lock.fill"
           label={busy ? "Testing…" : "Connect"}

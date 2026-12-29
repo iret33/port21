@@ -150,6 +150,11 @@ integration)
     expect "rename left no source" test ! -e "$remote/rename-me.txt"
     expect "edit in place changed the file" grep -q "edited" "$remote/from-server.txt"
     expect "edit in place kept a backup of the original" sh -c "grep -lx 'server original' '$remote'/from-server.backup-*.txt"
+    if find "$out/shots/sftp" -name 'password-prompt-seen*' | grep . >/dev/null; then
+      echo "FAIL the system password manager prompt appeared"; fails=$((fails + 1))
+    else
+      echo "PASS no system password manager prompt"
+    fi
     echo "--- server folder"; ls -laR "$remote"
     echo "--- app documents"; ls -laR "$docs"
   } 2>&1 | tee "$out/integration-checks.log"
