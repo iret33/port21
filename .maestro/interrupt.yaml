@@ -47,13 +47,13 @@ appId: app.port21.mobile
 - tapOn:
     id: "tab-Transfers"
 - extendedWaitUntil:
-    visible: ".*Interrupted.*"
+    visible: ".*→.*Interrupted.*"
     timeout: 60000
 - takeScreenshot: 02-download-interrupted
-- tapOn: ".*Interrupted.*"
+- tapOn: ".*→.*Interrupted.*"
 - tapOn: "Retry with new copy"
 - extendedWaitUntil:
-    visible: ".*Verified.*"
+    visible: ".*→.*, Verified"
     timeout: 180000
 - takeScreenshot: 03-download-retried
 - tapOn: "Clear finished history"
@@ -85,19 +85,19 @@ appId: app.port21.mobile
 - tapOn:
     id: "tab-Transfers"
 - extendedWaitUntil:
-    visible: ".*Interrupted.*"
+    visible: ".*→.*Interrupted.*"
     timeout: 60000
-- tapOn: ".*Interrupted.*"
+- tapOn: ".*→.*Interrupted.*"
 - takeScreenshot: 05-upload-recovery-menu
 - tapOn: "Verify and finish staged upload"
 - extendedWaitUntil:
-    visible: ".*Partial does not match.*"
+    visible: ".*→.*Partial does not match.*"
     timeout: 120000
 - takeScreenshot: 06-incomplete-partial-refused
-- tapOn: ".*Partial does not match.*"
+- tapOn: ".*→.*Partial does not match.*"
 - tapOn: "Retry with new copy"
 - tapOn: "Keep both"
 - extendedWaitUntil:
-    visible: ".*Verified.*"
+    visible: ".*→.*, Verified"
     timeout: 180000
 - takeScreenshot: 07-upload-retried

@@ -3,6 +3,7 @@ package engine
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
@@ -314,5 +316,38 @@ func TestSweepInterruptedLocalCopies(t *testing.T) {
 	}
 	if _, e = run(root, request{Op: "sweep", From: endpoint{Kind: "Folder", Base: root}}); e == nil {
 		t.Fatal("sweep ran on a read-only folder")
+	}
+}
+
+// A download cancelled part way reports the cancellation, not the error of
+// the connection that was closed under it, and publishes nothing.
+func TestCancelDuringDownload(t *testing.T) {
+	remote := t.TempDir()
+	local := t.TempDir()
+	f, e := os.Create(remote + "/long.bin")
+	check(t, e)
+	check(t, f.Truncate(256<<20))
+	check(t, f.Close())
+	s := sftpFixture(t, remote)
+	done := make(chan error, 1)
+	go func() {
+		_, e := run(local, request{Op: "copy", From: s, Path: "long.bin", To: "long.bin", ID: "cancel-download", Size: 256 << 20})
+		done <- e
+	}()
+	for Progress("cancel-download") == 0 {
+		select {
+		case e := <-done:
+			t.Fatal("copy ended before any progress", e)
+		default:
+			time.Sleep(time.Millisecond)
+		}
+	}
+	Cancel("cancel-download")
+	if e := <-done; e != context.Canceled {
+		t.Fatal("expected cancellation, got", e)
+	}
+	left, _ := os.ReadDir(local)
+	if len(left) != 0 {
+		t.Fatal("cancelled download left files", left)
 	}
 }

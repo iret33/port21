@@ -284,8 +284,15 @@ func run(root string, q request) (value any, err error) {
 	case "copy", "recover", "hash", "write", "save":
 		go watch(ctx, t, stop, stallLimit)
 		defer func() {
-			if context.Cause(ctx) == stalled {
+			// A cancelled transfer often fails with whatever the closed
+			// connection returned first. Report the cancellation.
+			switch context.Cause(ctx) {
+			case stalled:
 				value, err = nil, stalled
+			case context.Canceled:
+				if err != nil {
+					value, err = nil, context.Canceled
+				}
 			}
 		}()
 	}

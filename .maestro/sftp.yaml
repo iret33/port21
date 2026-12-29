@@ -78,7 +78,7 @@ appId: app.port21.mobile
 - tapOn: "Actions for Untitled.txt"
 - tapOn: "Copy to other pane"
 - extendedWaitUntil:
-    visible: ".*Verified.*"
+    visible: ".*→.*, Verified"
     timeout: 60000
 - takeScreenshot: 05-upload-verified
 - tapOn: "Clear finished history"
@@ -88,7 +88,7 @@ appId: app.port21.mobile
 - tapOn: "Actions for from-server.txt"
 - tapOn: "Download offline"
 - extendedWaitUntil:
-    visible: ".*Verified.*"
+    visible: ".*→.*, Verified"
     timeout: 60000
 - takeScreenshot: 06-download-verified
 - tapOn: "Clear finished history"
@@ -99,7 +99,7 @@ appId: app.port21.mobile
 - tapOn: "Download folder offline"
 - tapOn: "Copy"
 - extendedWaitUntil:
-    visible: ".*Verified.*"
+    visible: ".*→.*, Verified"
     timeout: 60000
 - takeScreenshot: 07-folder-queued
 # Rename on the server, which must not replace anything.

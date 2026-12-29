@@ -79,7 +79,7 @@ appId: app.port21.mobile
 - tapOn: "Actions for Untitled.txt"
 - tapOn: "Copy to other pane"
 - extendedWaitUntil:
-    visible: ".*Verified.*"
+    visible: ".*→.*, Verified"
     timeout: 60000
 - takeScreenshot: 03-upload-verified
 - tapOn: "Clear finished history"
@@ -88,6 +88,6 @@ appId: app.port21.mobile
 - tapOn: "Actions for from-server.txt"
 - tapOn: "Download offline"
 - extendedWaitUntil:
-    visible: ".*Verified.*"
+    visible: ".*→.*, Verified"
     timeout: 60000
 - takeScreenshot: 04-download-verified

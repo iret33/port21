@@ -71,6 +71,6 @@ appId: app.port21.mobile
 - tapOn: ".*long.bin → On My Device.*"
 - tapOn: "Cancel transfer"
 - extendedWaitUntil:
-    visible: ".*Cancelled.*"
+    visible: ".*→.*Cancelled.*"
     timeout: 30000
 - takeScreenshot: 03-cancelled
