@@ -65,9 +65,15 @@ appId: app.port21.mobile
     visible: ".*big.bin.*"
     timeout: 60000
 - tapOn: "Dual"
+# The lower pane is On My Device; wait for its listing before acting on it.
+- extendedWaitUntil:
+    visible:
+      text: "Actions for big.bin"
+      below: "On My Device.*"
+    timeout: 30000
 - tapOn:
     text: "Actions for big.bin"
-    index: 1
+    below: "On My Device.*"
 - tapOn: "Copy to other pane"
 - tapOn: "Keep both"
 - extendedWaitUntil:

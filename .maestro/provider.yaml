@@ -9,7 +9,15 @@ appId: app.port21.mobile
     timeout: 60000
 - tapOn:
     id: "tab-Browse"
-- tapOn: "New"
+- extendedWaitUntil:
+    visible: "Empty folder"
+    timeout: 30000
+- tapOn:
+    text: "New"
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: "New text file"
+    timeout: 15000
 - tapOn: "New text file"
 - tapOn:
     id: "editor-body"
