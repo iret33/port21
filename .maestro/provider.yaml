@@ -1,0 +1,85 @@
+# Connects to one fixture and moves a file each way. Run by scripts/ci.sh with
+# KIND, NAME, HOST, BASE, DOMAIN, USER and PASS. BASE and DOMAIN may be empty.
+appId: app.port21.mobile
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: ".*On My Device.*"
+    timeout: 60000
+- tapOn:
+    id: "tab-Browse"
+- tapOn: "New"
+- tapOn: "New text file"
+- tapOn:
+    id: "editor-body"
+- inputText: "port21 integration payload"
+- tapOn: "Save as"
+- tapOn: "Continue"
+- assertVisible: ".*Untitled.txt.*"
+- tapOn:
+    id: "tab-Home"
+- tapOn: "Connect"
+- tapOn: ${KIND}
+- tapOn:
+    id: "field-Name"
+- inputText: ${NAME}
+- tapOn:
+    id: "field-Host"
+- inputText: ${HOST}
+- runFlow:
+    when:
+      true: ${BASE != ''}
+    commands:
+      - tapOn:
+          id: "field-Base"
+      - inputText: ${BASE}
+- runFlow:
+    when:
+      true: ${DOMAIN != ''}
+    commands:
+      - tapOn:
+          id: "field-Domain"
+      - inputText: ${DOMAIN}
+- tapOn:
+    id: "field-User"
+- inputText: ${USER}
+- scrollUntilVisible:
+    element:
+      id: "field-Password"
+- tapOn:
+    id: "field-Password"
+- inputText: ${PASS}
+- takeScreenshot: 01-connect-form
+- tapOn: "Connect"
+- runFlow:
+    when:
+      visible: "Verify server fingerprint"
+    commands:
+      - tapOn: "Trust and connect"
+- extendedWaitUntil:
+    visible: ".*from-server.txt.*"
+    timeout: 45000
+- runFlow:
+    when:
+      visible: "Save Password?"
+    commands:
+      - takeScreenshot: password-prompt-seen
+      - tapOn: "Not Now"
+- takeScreenshot: 02-server-listing
+- tapOn: "Dual"
+- tapOn: "Actions for Untitled.txt"
+- tapOn: "Copy to other pane"
+- extendedWaitUntil:
+    visible: ".*Verified.*"
+    timeout: 60000
+- takeScreenshot: 03-upload-verified
+- tapOn: "Clear finished history"
+- tapOn:
+    id: "tab-Browse"
+- tapOn: "Actions for from-server.txt"
+- tapOn: "Download offline"
+- extendedWaitUntil:
+    visible: ".*Verified.*"
+    timeout: 60000
+- takeScreenshot: 04-download-verified

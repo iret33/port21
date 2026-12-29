@@ -58,7 +58,7 @@ This is simulator evidence only. No picker, Keychain write, authentication promp
 
 ### Simulator integration, 28 December 2026
 
-scripts/ci.sh integration builds engine/cmd/sftpfixture, a loopback-only SFTP server with a fixed password, seeds /tmp/p21fixture on the runner and drives the app with .maestro/sftp.yaml on an iPhone simulator. Afterwards it checks the server folder and the app's Documents folder on disk. It runs only on Apple silicon runners. On Intel runners the Maestro driver does not start in time.
+scripts/ci.sh integration builds engine/cmd/fixtures (originally engine/cmd/sftpfixture), loopback-only test servers, seeds /tmp/p21fixture on the runner and drives the app with .maestro/sftp.yaml on an iPhone simulator. Afterwards it checks the server folder and the app's Documents folder on disk. It runs only on Apple silicon runners. On Intel runners the Maestro driver does not start in time.
 
 Findings so far, each from an inspected screenshot or log:
 
@@ -100,4 +100,4 @@ The checks job also ran the Samba, OpenSSH and Apache certification scripts on G
 
 ### System password prompt, 29 December 2026
 
-The textContentType and autoComplete hints do not stop iOS from offering to save the server password. A run on 29 December failed because the Save Password prompt covered the server listing. The form now empties the secure field and lets that render before it is dismissed, on both Connect and Cancel. The integration flow records a screenshot if the prompt is ever visible and the on-disk checks fail the run in that case, so the prompt can no longer be dismissed silently. Whether the new approach works is decided by the next simulator run and must also be checked on a device.
+The textContentType and autoComplete hints do not stop iOS from offering to save the server password. A run on 29 December failed because the Save Password prompt covered the server listing. The form now empties the secure field and lets that render before it is dismissed, on both Connect and Cancel. The integration flow records a screenshot if the prompt is ever visible and the on-disk checks fail the run in that case, so the prompt can no longer be dismissed silently. Two simulator runs on 29 December then completed the SFTP flow without the prompt appearing. It must still be checked on a device.
