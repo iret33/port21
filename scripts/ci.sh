@@ -187,6 +187,9 @@ integration)
       expect "$label no staged partial left" sh -c "! ls -A '$folder' | grep -q '\\.partial$'"
       expect "$label download has exact content" same "$docs/from-server.txt" "server original"
       prompt_check "$label" "$out/shots/$label"
+      if find "$out/shots/$label" -name 'first-connect-failed*' | grep . >/dev/null; then
+        echo "NOTE $label: the first connection attempt failed and one retry was made"
+      fi
     } 2>&1 | tee -a "$checks"
   }
   provider WebDAV WebDAV "https://localhost:8443/files" "" "" tester sample "$base/dav"

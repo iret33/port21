@@ -67,7 +67,24 @@ appId: app.port21.mobile
       - tapOn: "Trust and connect"
 - extendedWaitUntil:
     visible: ".*from-server.txt.*"
-    timeout: 45000
+    timeout: 50000
+    optional: true
+# One retry, recorded by its screenshot so scripts/ci.sh can report it. The
+# first HTTPS handshake on a freshly booted simulator has timed out once.
+- runFlow:
+    when:
+      visible: "Operation failed.*"
+    commands:
+      - takeScreenshot: first-connect-failed
+      - tapOn: "OK"
+      - tapOn:
+          id: "field-Password"
+      - eraseText: 40
+      - inputText: ${PASS}
+      - tapOn: "Connect"
+- extendedWaitUntil:
+    visible: ".*from-server.txt.*"
+    timeout: 60000
 - runFlow:
     when:
       visible: "Save Password?"
