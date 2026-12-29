@@ -217,6 +217,19 @@ integration)
     expect "Interrupt cut-off upload left exactly one partial on the server" sh -c "[ \"\$(ls -A '$base/slow' | grep -c '\\.partial$')\" = 1 ]"
     expect "Interrupt the partial is incomplete and was not published" sh -c "[ \"\$(cat '$base/slow'/.port21-*.partial | wc -c)\" -lt 12582912 ] && [ ! -e '$base/slow/big 3.bin' ]"
   } 2>&1 | tee -a "$checks"
+  # Pause, resume and cancel on a longer download from the same slow fixture.
+  mkdir -p "$base/control" "$out/shots/control"
+  head -c 41943040 /dev/urandom >"$base/control/long.bin"
+  echo "== Control" | tee -a "$log"
+  flow=0
+  maestro --device "$udid" test -e REMOTE="$base/control" --test-output-dir "$out/shots/control" .maestro/control.yaml 2>&1 | tee -a "$log" || flow=1
+  [ "$flow" = 0 ] || maestro --device "$udid" hierarchy >"$out/hierarchy-control.json" 2>&1 || true
+  docs="$(documents)"
+  {
+    if [ "$flow" = 0 ]; then echo "PASS Control flow completed"; else echo "FAIL Control flow stopped early"; fi
+    expect "Control cancelled download published nothing" sh -c "[ ! -e '$docs/long.bin' ]"
+    expect "Control cancelled download left no temporary file" sh -c "! ls -A '$docs' | grep -q '^\\.port21-'"
+  } 2>&1 | tee -a "$checks"
   { echo "--- fixture folders"; ls -laR "$base"; } >>"$checks" 2>&1
   xcrun simctl shutdown "$udid" || true
   if grep -q "^FAIL" "$checks"; then exit 1; fi
