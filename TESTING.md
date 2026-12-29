@@ -110,10 +110,12 @@ Results on GitHub arm64 runners with Xcode 26.6 and iOS 26.5:
 
 - S3: connect, upload and download passed with exact content in three runs. This is the first native evidence that request signing and HTTPS certificate verification work inside the app.
 - SMB: connect, staged upload and download passed with exact content and no partial left, in three runs.
-- WebDAV: passed in one run. In the next run the first connection ended with Operation failed about 45 seconds after Connect, and the fixture logged a TLS handshake that the client abandoned. S3 used the same authority minutes later and passed. The cause is not established. The flow now retries a failed first connection once, and the check log prints a NOTE line whenever that retry is used. Treat WebDAV in the simulator as passed once and unexplained once.
+- WebDAV: passed in one run. In the next run the first connection ended with Operation failed about 45 seconds after Connect, and the fixture logged a TLS handshake that the client abandoned. S3 used the same authority minutes later and passed. The cause is not established. The flow now retries a failed first connection once, and the check log prints a NOTE line whenever that retry is used. A third run passed without the retry. Treat WebDAV in the simulator as passed twice and unexplained once. If the retry is ever used, the trustd and app logs are saved as first-connect-WebDAV.log in the artifact.
 - App terminated during a download: after relaunch the job shows Interrupted, Retry with new copy completes and the file is identical to the source. The cut-off temporary file was moved to Trash by the launch sweep and none was left beside local files.
 - App terminated during an upload: after relaunch the job shows Interrupted, Verify and finish staged upload refuses the incomplete partial, the partial stays on the server and is not published, and Retry with new copy produces an identical file under a new name.
 - Pause, resume and cancel on a 40 MB download: the byte count did not change over six seconds while paused, progress continued after Resume, and Cancel ended the job with nothing published and no temporary file left.
+
+A final run on the macos-26 runner passed all seven flows together, 35 of 35 on-disk checks, with no retry. Interruption and transfer control have each passed in two runs.
 
 Defects found by these runs and fixed:
 
