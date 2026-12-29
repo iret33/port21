@@ -189,6 +189,8 @@ integration)
       prompt_check "$label" "$out/shots/$label"
       if find "$out/shots/$label" -name 'first-connect-failed*' | grep . >/dev/null; then
         echo "NOTE $label: the first connection attempt failed and one retry was made"
+        xcrun simctl spawn "$udid" log show --last 4m --style compact \
+          --predicate 'process == "trustd" OR process == "port21"' >"$out/first-connect-$label.log" 2>&1 || true
       fi
     } 2>&1 | tee -a "$checks"
   }
