@@ -49,9 +49,55 @@ Run on the macos-26 arm64 runner with macOS 26.7.3, Xcode 26.6, Node 24.24, Go 1
 - The unsigned Release simulator build compiled and linked, including PortModule.swift and FolderAccess.swift against the Apple SDK with no warnings in those two files. The app bundle is about 40 MB.
 - The built app does not contain the DEBUG purchase preview marker. No Debug build was made as a positive control for that search.
 - The app installed, launched and was still running after 20 seconds on one iPhone and one iPad simulator, in light and dark appearance, with no crash report. Home screenshots were inspected: PortCore loaded, free space is reported, the tab bar is used on iPhone and the sidebar on iPad.
-- Xcode 16.4 on macos-15 cannot build the project because Expo SDK 58 packages need Swift tools 6.2. The hosted arm64 pool behind macos-latest was cancelled three times for lack of capacity, so the workflow offers the job to macos-latest, macos-26 and macos-26-intel.
+- Xcode 16.4 on macos-15 cannot build the project because Expo SDK 58 packages need Swift tools 6.2. The hosted arm64 pool behind macos-latest was cancelled three times for lack of capacity, so the workflow first offered the job to macos-latest, macos-26 and macos-26-intel. The Intel runner built and launched the app but cannot run the UI automation in time, so it was dropped again.
 
 - The macos-26-intel runner also compiled, linked and launched the app on x86_64 simulators. It is several times slower.
 - The Maestro tour ran on iPhone and iPad simulators in dark appearance through ten screens: Home, Browse, dual panes, the New menu, the editor, Save as, Browse with the saved file, Transfers, Favorites and Settings. Screenshots were inspected and show the expected layouts, with stacked panes and a tab bar on iPhone and side-by-side panes with the sidebar on iPad. Saving Untitled.txt from the editor created the file through the Swift bridge and the Go engine and it appeared in the listing with size, date and mode. That is the only native file operation exercised so far. The typed text did not reach the editor, so the saved file was empty. The tour stopped at Analyze device files, so the storage report, the connection form and landscape were not captured.
 
 This is simulator evidence only. No picker, Keychain write, authentication prompt, transfer, purchase or extension has been exercised natively, and nothing has run on a physical device.
+
+### Simulator integration, 28 December 2026
+
+scripts/ci.sh integration builds engine/cmd/sftpfixture, a loopback-only SFTP server with a fixed password, seeds /tmp/p21fixture on the runner and drives the app with .maestro/sftp.yaml on an iPhone simulator. Afterwards it checks the server folder and the app's Documents folder on disk. It runs only on Apple silicon runners. On Intel runners the Maestro driver does not start in time.
+
+Findings so far, each from an inspected screenshot or log:
+
+- A completely unsigned simulator build cannot use the Keychain. Saving a connection failed and showed a raw Swift error. CI now signs ad hoc with CODE_SIGN_IDENTITY=-, and native errors carry readable messages with the Keychain status code.
+- With ad hoc signing the connection record was written to the Keychain, the first connection stopped at the fingerprint prompt, and after Trust and connect the app listed the fixture folder over SFTP with sizes, dates and modes. This is the first native proof of the Keychain write and read, host key pinning prompt and a network provider.
+- iOS then offered to save the server password in the system password manager. The form now marks its fields so that prompt is not offered. Verify on a device.
+- The tour additionally confirmed typing in the editor, a 19 byte save, the storage report, the S3 connection form and a landscape dual-pane layout on iPad.
+
+### Real Samba, 28 December 2026
+
+scripts/test-samba.sh starts Samba 4.19.5 on loopback with mandatory signing, SMB2 minimum, a throwaway user and a temporary share, then runs TestSMBLoopback and TestSaveSMB. Both passed: authenticated create, list and read, staged upload and publish, refusal to replace an existing name through the guarded publish and through the raw non-replacing rename, recovery of a complete partial, edit in place with backup, the stale-editor refusal and rename. This is Samba on Linux over loopback. Windows servers, macOS file sharing and NAS firmware builds of Samba remain untested.
+
+### Real OpenSSH and Apache, 28 December 2026
+
+- scripts/test-openssh.sh starts OpenSSH 9.6p1 on loopback with public key authentication only and runs TestRealSFTP twice, with an unencrypted ed25519 key and with a passphrase protected one. Passed: first-use fingerprint report, refusal of a different pin, refusal of a wrong key passphrase, staged upload and publish, refusal to replace through publish, direct create and rename, the partial kept after a refused publish, folder creation and listing, edit in place with backup and rename. This is the first check of private key authentication in the engine. Selecting a key file in the app is still unverified.
+- scripts/test-apache-dav.sh starts Apache 2.4.58 with mod_dav over HTTPS with basic authentication and a throwaway certificate and runs TestRealDAV. Passed: rejection of bad credentials, If-None-Match create-only PUT, MOVE with Overwrite F refusing an existing target, MKCOL refusing an existing folder, PROPFIND listing, edit in place with backup and rename. Nextcloud and ownCloud remain untested.
+
+All three real-server scripts need root and use only temporary folders on loopback. The checks job in CI runs them on every push. The MinIO script is run by hand because the server takes several minutes to build.
+
+### Real MinIO, 28 December 2026
+
+scripts/test-minio.sh starts a MinIO server built from source with go install, over HTTPS on loopback with throwaway credentials and certificate, and runs TestRealS3. Passed: a wrong secret fails signature verification, create-only single PUT, refusal to replace through single PUT and through multipart completion, folder markers, a 40 MiB multipart upload with read-back, a verified download with matching SHA-256, tree listing under a bucket prefix and denial of rename. This is the first check of request signing and conditional writes against real S3 server software. Amazon S3, Cloudflare R2 and Backblaze B2 remain untested, and B2 in particular must be checked for If-None-Match support before relying on collision protection there.
+
+### Simulator integration passed, 28 December 2026
+
+Run on the macos-26 arm64 runner with an ad hoc signed Release build. The Maestro flow completed and every on-disk check passed:
+
+- Upload from the local pane to the SFTP fixture was staged, verified and published with exact content, with no partial left on the server.
+- Download of a server file arrived in the app's Documents folder with exact content.
+- Download folder offline recreated the docs tree including the nested file.
+- Rename on the server moved the file and left no source.
+- Edit in place changed the server file and kept the original as from-server.backup-DATE-TIME.txt.
+- After stopping and relaunching the app, the saved connection opened and listed the server again, so the Keychain record persists and is read back.
+- Correction: the system password manager prompt still appeared in this run. The flow dismissed it with an optional tap, so it went unnoticed. A later run failed when the prompt arrived after that tap. See the next section.
+
+Screenshots of each step were inspected. This proves the Swift bridge, Keychain, Go engine and scheduler work together natively in a simulator against a loopback SFTP server. It does not cover SMB, WebDAV or S3 from inside the app, pause, cancel, recovery, large files, app termination during a transfer, or any physical device.
+
+The checks job also ran the Samba, OpenSSH and Apache certification scripts on GitHub's Linux runner and passed.
+
+### System password prompt, 29 December 2026
+
+The textContentType and autoComplete hints do not stop iOS from offering to save the server password. A run on 29 December failed because the Save Password prompt covered the server listing. The form now empties the secure field and lets that render before it is dismissed, on both Connect and Cancel. The integration flow records a screenshot if the prompt is ever visible and the on-disk checks fail the run in that case, so the prompt can no longer be dismissed silently. Whether the new approach works is decided by the next simulator run and must also be checked on a device.

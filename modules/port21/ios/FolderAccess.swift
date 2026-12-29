@@ -2,7 +2,16 @@ import Foundation
 import Security
 
 enum FolderAccess {
-  enum GrantError: Error { case unavailable, invalid, readOnly }
+  enum GrantError: LocalizedError {
+    case unavailable, invalid, readOnly
+    var errorDescription: String? {
+      switch self {
+      case .unavailable: return "Folder access is no longer available. Remove the location and choose the folder again."
+      case .invalid: return "That item cannot be opened from this folder."
+      case .readOnly: return "This folder is read-only. Use Export to Files on a local file."
+      }
+    }
+  }
 
   static func save(_ url: URL, record: [String: Any]) throws {
     guard url.startAccessingSecurityScopedResource() else { throw GrantError.unavailable }

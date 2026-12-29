@@ -602,12 +602,18 @@ function Connect({
   const field = (key: keyof Form, hint: string, secure = false) => (
     <TextInput
       accessibilityLabel={hint}
+      testID={"field-" + key}
       placeholder={hint}
       placeholderTextColor={c.muted}
       value={form[key]}
       onChangeText={(v) => update({ ...form, [key]: v })}
       autoCapitalize="none"
       autoCorrect={false}
+      spellCheck={false}
+      // Credentials stay in this device's Keychain only. These hints keep
+      // iOS from offering to store them in the system password manager.
+      autoComplete="off"
+      textContentType={secure ? "oneTimeCode" : "none"}
       secureTextEntry={secure}
       style={{
         color: c.text,
@@ -643,7 +649,12 @@ function Connect({
         track(id, false);
         throw e;
       }
-      save({ id, name: form.Name, kind: form.Kind });
+      // iOS offers to store a password when a filled secure field leaves the
+      // screen. Empty it and let that render before the form is dismissed.
+      const server = { id, name: form.Name, kind: form.Kind };
+      update((old) => ({ ...old, Password: "" }));
+      await new Promise((done) => setTimeout(done, 120));
+      save(server);
     } catch (e) {
       const message = (e as Error).message;
       if (message.startsWith("SHA256:") && !Pin)
@@ -667,9 +678,21 @@ function Connect({
     }
   }
   return (
-    <ScrollView keyboardShouldPersistTaps="handled">
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+      automaticallyAdjustKeyboardInsets
+    >
       <View style={{ ...row, justifyContent: "space-between" }}>
-        <Button name="xmark" label="Cancel" go={back} />
+        <Button
+          name="xmark"
+          label="Cancel"
+          go={async () => {
+            update((old) => ({ ...old, Password: "" }));
+            await new Promise((done) => setTimeout(done, 120));
+            back();
+          }}
+        />
         <Button
           name="lock.fill"
           label={busy ? "Testing…" : "Connect"}
@@ -926,7 +949,7 @@ function StorageReport({ rows, close }: { rows: Entry[]; close: () => void }) {
         />
       </View>
       <Section>
-        {bytes(total)} in {rows.length} files
+        {bytes(total)} in {rows.length} {rows.length === 1 ? "file" : "files"}
       </Section>
       <Text style={{ color: c.muted, paddingBottom: 10 }}>
         {progress ||
@@ -1419,7 +1442,7 @@ function LibraryScreen() {
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Save",
+          text: "Save with backup",
           onPress: () =>
             attempt(async () => {
               const sum = await run<string>("save", origin, {
@@ -1715,6 +1738,8 @@ function LibraryScreen() {
           </Text>
           <TextInput
             multiline
+            testID="editor-body"
+            accessibilityLabel="File contents"
             autoCapitalize="none"
             autoCorrect={false}
             style={{

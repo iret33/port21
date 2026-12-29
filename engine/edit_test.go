@@ -3,6 +3,7 @@ package engine
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -266,5 +267,23 @@ func TestSaveSMB(t *testing.T) {
 	if os.Getenv("PORT21_SMB_FIXTURE") != "1" {
 		t.Skip("requires disposable loopback SMB fixture")
 	}
-	exerciseSave(t, "", endpoint{Kind: "SMB", Host: "127.0.0.1:18445", Base: "test", User: "a", Password: "a"})
+	exerciseSave(t, "", smbFixture())
+}
+
+// smbFixture describes the disposable SMB server. The defaults match
+// scripts/test-smb.sh. PORT21_SMB_HOST, PORT21_SMB_USER and PORT21_SMB_PASSWORD
+// point the same tests at another loopback server such as Samba.
+func smbFixture() endpoint {
+	pick := func(name, fallback string) string {
+		if v := os.Getenv(name); v != "" {
+			return v
+		}
+		return fallback
+	}
+	return endpoint{Kind: "SMB", Host: pick("PORT21_SMB_HOST", "127.0.0.1:18445"), Base: pick("PORT21_SMB_SHARE", "test"), User: pick("PORT21_SMB_USER", "a"), Password: pick("PORT21_SMB_PASSWORD", "a")}
+}
+
+func smbJSON() string {
+	b, _ := json.Marshal(smbFixture())
+	return string(b)
 }

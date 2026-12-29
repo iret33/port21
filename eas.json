@@ -1,13 +1,44 @@
 {
-  "cli": { "appVersionSource": "local" },
+  "cli": {
+    "appVersionSource": "local"
+  },
   "build": {
-    "development": { "developmentClient": true, "distribution": "internal" },
-    "simulator": { "ios": { "simulator": true } },
-    "internal": { "distribution": "internal" },
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "node": "24.24.0",
+      "ios": {
+        "image": "latest"
+      }
+    },
+    "simulator": {
+      "ios": {
+        "simulator": true,
+        "image": "latest"
+      },
+      "node": "24.24.0"
+    },
+    "internal": {
+      "distribution": "internal",
+      "node": "24.24.0",
+      "ios": {
+        "image": "latest"
+      }
+    },
     "production": {
       "distribution": "store",
-      "ios": { "autoIncrement": "buildNumber" }
+      "ios": {
+        "autoIncrement": "buildNumber",
+        "image": "latest"
+      },
+      "node": "24.24.0"
     }
   },
-  "submit": { "production": { "ios": { "appleTeamId": "8Q42HH66QU" } } }
+  "submit": {
+    "production": {
+      "ios": {
+        "appleTeamId": "8Q42HH66QU"
+      }
+    }
+  }
 }

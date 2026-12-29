@@ -43,10 +43,12 @@ prebuild)
   ;;
 build)
   note
+  # Ad hoc "sign to run locally" needs no account. A completely unsigned app
+  # has no entitlements, and the simulator Keychain then refuses every call.
   set +e
   xcodebuild -workspace ios/port21.xcworkspace -scheme port21 -configuration Release \
     -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-    -derivedDataPath "$out/derived" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" \
+    -derivedDataPath "$out/derived" CODE_SIGN_IDENTITY=- ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" \
     build >"$log" 2>&1
   code=$?
   set -e
@@ -77,11 +79,19 @@ launch)
       for look in light dark; do
         xcrun simctl ui "$udid" appearance "$look"
         xcrun simctl terminate "$udid" "$bundle" >/dev/null 2>&1 || true
-        xcrun simctl launch "$udid" "$bundle"
+        pid="$(xcrun simctl launch "$udid" "$bundle" | awk '{print $NF}')"
+        echo "launched $kind $look pid $pid"
         sleep 20
         shoot "$udid" "$kind-$look-home"
       done
-      if xcrun simctl spawn "$udid" launchctl list | grep -q "$bundle"; then
+      # Simulator apps are host processes, so the pid from the last launch is
+      # checked directly. The launchd listing is captured before it is
+      # searched: piping it into "grep -q" under pipefail reported a running
+      # app as dead whenever grep closed the pipe early.
+      alive=no
+      listing="$(xcrun simctl spawn "$udid" launchctl list 2>/dev/null || true)"
+      if kill -0 "$pid" 2>/dev/null || grep -q "$bundle" <<<"$listing"; then alive=yes; fi
+      if [ "$alive" = yes ]; then
         echo "ALIVE $kind"
       else
         echo "NOT RUNNING $kind"
@@ -96,8 +106,65 @@ launch)
   } 2>&1 | tee "$log"
   if ls "$out"/dead-* >/dev/null 2>&1; then exit 1; fi
   ;;
+integration)
+  # Drives the app against a loopback SFTP fixture and checks the results on
+  # disk. Only disposable folders under /tmp are used.
+  if [ "$(uname -m)" != arm64 ]; then echo "Integration skipped on $(uname -m)" | tee "$log"; exit 0; fi
+  note
+  remote=/tmp/p21fixture
+  rm -rf "$remote" && mkdir -p "$remote/docs/sub"
+  printf 'server original' >"$remote/from-server.txt"
+  printf 'keep me' >"$remote/rename-me.txt"
+  printf 'alpha' >"$remote/docs/a.txt"
+  printf 'beta' >"$remote/docs/sub/b.txt"
+  (cd engine && go build -o "$out/sftpfixture" ./cmd/sftpfixture)
+  "$out/sftpfixture" >"$out/fixture.log" 2>&1 &
+  fixture=$!
+  trap 'kill "$fixture" 2>/dev/null || true' EXIT
+  export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DRIVER_STARTUP_TIMEOUT=600000
+  command -v maestro >/dev/null || curl -fsSL "https://get.maestro.mobile.dev" | bash >/dev/null 2>&1
+  export PATH="$HOME/.maestro/bin:$PATH"
+  udid="$(pick iPhone)"
+  xcrun simctl boot "$udid" || true
+  xcrun simctl bootstatus "$udid" -b >/dev/null
+  xcrun simctl ui "$udid" appearance dark
+  mkdir -p "$out/shots/sftp"
+  flow=0
+  maestro --device "$udid" test -e REMOTE="$remote" --test-output-dir "$out/shots/sftp" .maestro/sftp.yaml 2>&1 | tee "$log" || flow=1
+  [ "$flow" = 0 ] || maestro --device "$udid" hierarchy >"$out/hierarchy-sftp.json" 2>&1 || true
+  docs="$(xcrun simctl get_app_container "$udid" "$bundle" data)/Documents"
+  fails=0
+  expect() { # description, command...
+    local what="$1"; shift
+    if "$@" >/dev/null 2>&1; then echo "PASS $what"; else echo "FAIL $what"; fails=$((fails + 1)); fi
+  }
+  same() { [ "$(cat "$1")" = "$2" ]; }
+  {
+    echo "FLOW exit $flow"
+    expect "upload published with exact content" same "$remote/Untitled.txt" "port21 integration payload"
+    expect "no staged partial left on the server" sh -c "! ls -A '$remote' | grep -q '\.partial$'"
+    expect "download has exact content" same "$docs/from-server.txt" "server original"
+    expect "folder copy kept the tree" same "$docs/docs/sub/b.txt" "beta"
+    expect "folder copy top level file" same "$docs/docs/a.txt" "alpha"
+    expect "rename moved the file" same "$remote/rename-me.txt2" "keep me"
+    expect "rename left no source" test ! -e "$remote/rename-me.txt"
+    expect "edit in place changed the file" grep -q "edited" "$remote/from-server.txt"
+    expect "edit in place kept a backup of the original" sh -c "grep -lx 'server original' '$remote'/from-server.backup-*.txt"
+    if find "$out/shots/sftp" -name 'password-prompt-seen*' | grep . >/dev/null; then
+      echo "FAIL the system password manager prompt appeared"; fails=$((fails + 1))
+    else
+      echo "PASS no system password manager prompt"
+    fi
+    echo "--- server folder"; ls -laR "$remote"
+    echo "--- app documents"; ls -laR "$docs"
+  } 2>&1 | tee "$out/integration-checks.log"
+  xcrun simctl shutdown "$udid" || true
+  grep -q "^FAIL" "$out/integration-checks.log" && exit 1
+  [ "$flow" = 0 ] || exit 1
+  ;;
 tour)
   # Optional UI walk with Maestro. Failures here do not fail the build.
+  if [ "$(uname -m)" != arm64 ]; then echo "Tour skipped on $(uname -m)" | tee "$out/tour.log"; exit 0; fi
   echo launch >"$out/last-stage"
   {
     export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DRIVER_STARTUP_TIMEOUT=600000
@@ -133,6 +200,8 @@ report)
     echo "::notice title=$last tail::$(tail -60 "$file" | cut -c1-400 | esc)"
   fi
   if [ -f "$out/toolchain.log" ]; then echo "::notice title=toolchain::$(head -12 "$out/toolchain.log" | esc)"; fi
+  if [ -f "$out/integration-checks.log" ]; then echo "::notice title=integration checks::$(grep -E "^(PASS|FAIL|FLOW)" "$out/integration-checks.log" | esc)"; fi
+  if [ -f "$out/integration.log" ]; then echo "::notice title=integration flow::$(grep -E "COMPLETED|FAILED|WARNED" "$out/integration.log" | tail -45 | cut -c1-160 | esc)"; fi
   if [ -f "$out/tour.log" ]; then echo "::notice title=tour::$(grep -E "COMPLETED|FAILED|WARNED|INCOMPLETE|Error|png" "$out/tour.log" | tail -70 | cut -c1-200 | esc)"; fi
   for f in "$out"/*-process.log; do
     [ -f "$f" ] && echo "::notice title=$(basename "$f")::$(grep -iE "error|exception|fatal|PortCore|crash" "$f" | tail -25 | cut -c1-300 | esc)" || true

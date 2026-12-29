@@ -44,6 +44,11 @@
       "expo-dev-client",
       "expo-system-ui",
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "5c04a1db-2b78-469c-ac8c-5bfaa27b97bc"
+      }
+    }
   }
 }

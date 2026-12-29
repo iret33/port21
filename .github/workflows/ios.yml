@@ -21,13 +21,20 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: cd engine && go vet ./... && go test -race ./...
+      - name: Real server certification (Samba, OpenSSH, Apache mod_dav)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q samba openssh-server apache2
+          for script in test-samba test-openssh test-apache-dav; do
+            sudo env "PATH=$PATH" "HOME=$HOME" bash scripts/$script.sh
+          done
   simulator:
     # Hosted macOS capacity is uneven, so the same build is offered to several
     # runner pools. One completed job is enough evidence.
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-26, macos-26-intel]
+        os: [macos-latest, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
@@ -48,7 +55,10 @@ jobs:
         run: bash scripts/ci.sh build
       - name: Launch and capture
         run: bash scripts/ci.sh launch
+      - name: SFTP integration
+        run: bash scripts/ci.sh integration
       - name: Screenshot tour
+        if: always()
         continue-on-error: true
         run: bash scripts/ci.sh tour
       - name: Report
