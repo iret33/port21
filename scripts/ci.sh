@@ -196,6 +196,27 @@ integration)
   else
     echo "SKIP SMB fixture server unavailable on this runner" | tee -a "$checks"
   fi
+  # Transfers cut off by killing the app, against a rate-limited SFTP fixture.
+  mkdir -p "$base/slow" "$out/shots/interrupt"
+  head -c 12582912 /dev/urandom >"$base/slow/big.bin"
+  "$out/fixtures" -listen 127.0.0.1:2223 -rate 400000 >"$out/fixture-slow.log" 2>&1 &
+  slowpid=$!
+  trap 'kill "$fixture" "$slowpid" $smbd 2>/dev/null || true' EXIT
+  echo "== Interrupt" | tee -a "$log"
+  flow=0
+  maestro --device "$udid" test -e REMOTE="$base/slow" --test-output-dir "$out/shots/interrupt" .maestro/interrupt.yaml 2>&1 | tee -a "$log" || flow=1
+  [ "$flow" = 0 ] || maestro --device "$udid" hierarchy >"$out/hierarchy-interrupt.json" 2>&1 || true
+  docs="$(documents)"
+  identical() { cmp -s "$1" "$2"; }
+  {
+    if [ "$flow" = 0 ]; then echo "PASS Interrupt flow completed"; else echo "FAIL Interrupt flow stopped early"; fi
+    expect "Interrupt retried download is identical to the source" identical "$docs/big.bin" "$base/slow/big.bin"
+    expect "Interrupt no temporary file left beside local files" sh -c "! ls -A '$docs' | grep -q '^\\.port21-'"
+    expect "Interrupt cut-off local temporary was kept in Trash" sh -c "ls '$docs/.Trash' | grep -q 'interrupted copy'"
+    expect "Interrupt retried upload is identical to the source" identical "$base/slow/big 2.bin" "$base/slow/big.bin"
+    expect "Interrupt cut-off upload left exactly one partial on the server" sh -c "[ \"\$(ls -A '$base/slow' | grep -c '\\.partial$')\" = 1 ]"
+    expect "Interrupt the partial is incomplete and was not published" sh -c "[ \"\$(cat '$base/slow'/.port21-*.partial | wc -c)\" -lt 12582912 ] && [ ! -e '$base/slow/big 3.bin' ]"
+  } 2>&1 | tee -a "$checks"
   { echo "--- fixture folders"; ls -laR "$base"; } >>"$checks" 2>&1
   xcrun simctl shutdown "$udid" || true
   if grep -q "^FAIL" "$checks"; then exit 1; fi

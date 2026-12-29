@@ -37,6 +37,7 @@ func main() {
 	password := flag.String("password", "sample", "accepted password")
 	dir := flag.String("dir", "", "folder holding dav/ and s3/ for the HTTPS fixtures")
 	ca := flag.String("ca", "", "file that receives the generated CA certificate")
+	rate := flag.Int("rate", 0, "SFTP bytes per second in each direction, 0 for unlimited")
 	flag.Parse()
 	host, _, err := net.SplitHostPort(*addr)
 	if err != nil || (host != "127.0.0.1" && host != "localhost") {
@@ -75,8 +76,40 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		if *rate > 0 {
+			c = &slow{Conn: c, rate: *rate}
+		}
 		go serve(c, cfg)
 	}
+}
+
+// slow paces a connection so a test can interrupt a transfer part way.
+type slow struct {
+	net.Conn
+	rate int
+}
+
+func (s *slow) pace(n int) { time.Sleep(time.Duration(n) * time.Second / time.Duration(s.rate)) }
+func (s *slow) Read(b []byte) (int, error) {
+	if len(b) > s.rate/10+1 {
+		b = b[:s.rate/10+1]
+	}
+	n, e := s.Conn.Read(b)
+	s.pace(n)
+	return n, e
+}
+func (s *slow) Write(b []byte) (int, error) {
+	done := 0
+	for done < len(b) {
+		end := min(done+s.rate/10+1, len(b))
+		n, e := s.Conn.Write(b[done:end])
+		done += n
+		if e != nil {
+			return done, e
+		}
+		s.pace(n)
+	}
+	return done, nil
 }
 
 // authority creates a throwaway CA, writes its certificate to file and

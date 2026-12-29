@@ -274,3 +274,45 @@ func TestFullDisk(t *testing.T) {
 		}
 	}
 }
+
+func TestSweepInterruptedLocalCopies(t *testing.T) {
+	root := t.TempDir()
+	check(t, os.MkdirAll(root+"/sub/.Trash", 0700))
+	check(t, os.MkdirAll(root+"/.Trash", 0700))
+	temp := ".port21-" + strings.Repeat("ab", 26)
+	zipTemp := ".archive-" + rand.Text()
+	keep := []string{"notes.txt", ".port21-TICKET0123456789ABCDEF.partial", ".port21-short", ".env", "sub/" + temp + ".txt", ".Trash/" + temp}
+	for _, name := range append([]string{temp, "sub/" + temp, zipTemp}, keep...) {
+		check(t, os.WriteFile(root+"/"+name, []byte(name), 0600))
+	}
+	v, e := run(root, request{Op: "sweep"})
+	check(t, e)
+	if v != 3 {
+		t.Fatal("moved", v)
+	}
+	for _, name := range keep {
+		if b, e := os.ReadFile(root + "/" + name); e != nil || string(b) != name {
+			t.Fatal("touched a file that is not an engine temporary", name)
+		}
+	}
+	for _, name := range []string{temp, "sub/" + temp, zipTemp} {
+		if _, e := os.Stat(root + "/" + name); !os.IsNotExist(e) {
+			t.Fatal("temporary left in place", name)
+		}
+	}
+	trash, e := os.ReadDir(root + "/.Trash")
+	check(t, e)
+	if len(trash) != 4 {
+		t.Fatal("temporaries must be kept in Trash", len(trash))
+	}
+	// A real interrupted temporary has exactly the generated shape.
+	p, e := local(root)
+	check(t, e)
+	defer p.close()
+	if v, _ = run(root, request{Op: "sweep"}); v != 0 {
+		t.Fatal("second sweep moved", v)
+	}
+	if _, e = run(root, request{Op: "sweep", From: endpoint{Kind: "Folder", Base: root}}); e == nil {
+		t.Fatal("sweep ran on a read-only folder")
+	}
+}
