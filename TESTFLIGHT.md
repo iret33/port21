@@ -14,3 +14,10 @@ No app identifier, provisioning, EAS project link, App Store Connect record, pur
 Share source is in extensions/share. After approval create an app extension app.port21.mobile.share, merge the supplied NSExtension dictionary into the target plist, set Share.entitlements and provision group.app.port21.mobile for both targets. Add ./plugins/withShareGroup to expo.plugins only then. Its group flag enables the host inbox drain. Check support for each received type and orphan cleanup.
 
 Widget source in extensions/widget needs an iOS 17+ WidgetKit target app.port21.mobile.widget and its own privacy manifest with the disk-space declaration. Neither target is embedded by default. Preserve target generation via an Xcode project plugin before using clean prebuild or EAS. Add extension definitions to extra.eas.build.experimental.ios.appExtensions and obtain separate profiles. Reserve app.port21.mobile.fileprovider for a future replicated domain implementation with stable IDs, change anchors, coordination and conflict handling. No identifiers are reserved at Apple yet by this project.
+
+## Status on 29 December 2026
+
+- The Expo account iret33 was verified with an access token. The project @iret33/port21 did not exist and was created and linked. Its ID is in app.json under extra.eas.projectId. No port22 identifier was used.
+- The account is on the Free plan. The iOS build allowance for the billing period ending 1 January 2027 is used up, 17 of 15, so no EAS iOS build was started. Check eas account:usage iret33 again before any build.
+- No Apple identifier, certificate, profile or App Store Connect record exists yet. A store build needs them and they need the owner's Apple sign-in.
+- scripts/engine.sh downloads the pinned Go toolchain when the EAS worker has none. This has not run on an EAS worker.
