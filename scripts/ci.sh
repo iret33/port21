@@ -79,11 +79,19 @@ launch)
       for look in light dark; do
         xcrun simctl ui "$udid" appearance "$look"
         xcrun simctl terminate "$udid" "$bundle" >/dev/null 2>&1 || true
-        xcrun simctl launch "$udid" "$bundle"
+        pid="$(xcrun simctl launch "$udid" "$bundle" | awk '{print $NF}')"
+        echo "launched $kind $look pid $pid"
         sleep 20
         shoot "$udid" "$kind-$look-home"
       done
-      if xcrun simctl spawn "$udid" launchctl list | grep -q "$bundle"; then
+      # Simulator apps are host processes, so the pid from the last launch is
+      # checked directly. The launchd listing is captured before it is
+      # searched: piping it into "grep -q" under pipefail reported a running
+      # app as dead whenever grep closed the pipe early.
+      alive=no
+      listing="$(xcrun simctl spawn "$udid" launchctl list 2>/dev/null || true)"
+      if kill -0 "$pid" 2>/dev/null || grep -q "$bundle" <<<"$listing"; then alive=yes; fi
+      if [ "$alive" = yes ]; then
         echo "ALIVE $kind"
       else
         echo "NOT RUNNING $kind"
