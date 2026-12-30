@@ -107,20 +107,26 @@ launch)
   if ls "$out"/dead-* >/dev/null 2>&1; then exit 1; fi
   ;;
 integration)
-  # Drives the app against a loopback SFTP fixture and checks the results on
-  # disk. Only disposable folders under /tmp are used.
+  # Drives the app against loopback fixtures for every provider and checks the
+  # results on disk. Only disposable folders under /tmp are used.
   if [ "$(uname -m)" != arm64 ]; then echo "Integration skipped on $(uname -m)" | tee "$log"; exit 0; fi
   note
-  remote=/tmp/p21fixture
-  rm -rf "$remote" && mkdir -p "$remote/docs/sub"
-  printf 'server original' >"$remote/from-server.txt"
-  printf 'keep me' >"$remote/rename-me.txt"
-  printf 'alpha' >"$remote/docs/a.txt"
-  printf 'beta' >"$remote/docs/sub/b.txt"
-  (cd engine && go build -o "$out/sftpfixture" ./cmd/sftpfixture)
-  "$out/sftpfixture" >"$out/fixture.log" 2>&1 &
+  base=/tmp/p21fixture
+  rm -rf "$base" && mkdir -p "$base/sftp/docs/sub" "$base/dav" "$base/s3/home" "$base/smb"
+  printf 'keep me' >"$base/sftp/rename-me.txt"
+  printf 'alpha' >"$base/sftp/docs/a.txt"
+  printf 'beta' >"$base/sftp/docs/sub/b.txt"
+  for d in sftp dav s3/home smb; do printf 'server original' >"$base/$d/from-server.txt"; done
+  (cd engine && go build -o "$out/fixtures" ./cmd/fixtures)
+  "$out/fixtures" -dir "$base" -ca "$out/fixture-ca.pem" >"$out/fixture.log" 2>&1 &
   fixture=$!
-  trap 'kill "$fixture" 2>/dev/null || true' EXIT
+  smbd=""
+  # The SMB server is a separate Go module, installed outside the app module.
+  if (cd /tmp && GOFLAGS=-mod=mod go install github.com/macos-fuse-t/go-smb2@v0.0.0-20260921092600-277a93004112) >"$out/smb-install.log" 2>&1; then
+    "$(go env GOPATH)/bin/go-smb2" -c -l 127.0.0.1:18445 -s test -m "$base/smb" --advertise=false --guest=false >"$out/smb.log" 2>&1 &
+    smbd=$!
+  fi
+  trap 'kill "$fixture" $smbd 2>/dev/null || true' EXIT
   export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DRIVER_STARTUP_TIMEOUT=600000
   command -v maestro >/dev/null || curl -fsSL "https://get.maestro.mobile.dev" | bash >/dev/null 2>&1
   export PATH="$HOME/.maestro/bin:$PATH"
@@ -128,39 +134,110 @@ integration)
   xcrun simctl boot "$udid" || true
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl ui "$udid" appearance dark
-  mkdir -p "$out/shots/sftp"
-  flow=0
-  maestro --device "$udid" test -e REMOTE="$remote" --test-output-dir "$out/shots/sftp" .maestro/sftp.yaml 2>&1 | tee "$log" || flow=1
-  [ "$flow" = 0 ] || maestro --device "$udid" hierarchy >"$out/hierarchy-sftp.json" 2>&1 || true
-  docs="$(xcrun simctl get_app_container "$udid" "$bundle" data)/Documents"
-  fails=0
+  # The HTTPS fixtures use a throwaway authority that only this simulator trusts.
+  xcrun simctl keychain "$udid" add-root-cert "$out/fixture-ca.pem"
+  checks="$out/integration-checks.log"
+  : >"$checks"
+  : >"$log"
   expect() { # description, command...
     local what="$1"; shift
-    if "$@" >/dev/null 2>&1; then echo "PASS $what"; else echo "FAIL $what"; fails=$((fails + 1)); fi
+    if "$@" >/dev/null 2>&1; then echo "PASS $what"; else echo "FAIL $what"; fi
   }
   same() { [ "$(cat "$1")" = "$2" ]; }
-  {
-    echo "FLOW exit $flow"
-    expect "upload published with exact content" same "$remote/Untitled.txt" "port21 integration payload"
-    expect "no staged partial left on the server" sh -c "! ls -A '$remote' | grep -q '\.partial$'"
-    expect "download has exact content" same "$docs/from-server.txt" "server original"
-    expect "folder copy kept the tree" same "$docs/docs/sub/b.txt" "beta"
-    expect "folder copy top level file" same "$docs/docs/a.txt" "alpha"
-    expect "rename moved the file" same "$remote/rename-me.txt2" "keep me"
-    expect "rename left no source" test ! -e "$remote/rename-me.txt"
-    expect "edit in place changed the file" grep -q "edited" "$remote/from-server.txt"
-    expect "edit in place kept a backup of the original" sh -c "grep -lx 'server original' '$remote'/from-server.backup-*.txt"
-    if find "$out/shots/sftp" -name 'password-prompt-seen*' | grep . >/dev/null; then
-      echo "FAIL the system password manager prompt appeared"; fails=$((fails + 1))
+  documents() { echo "$(xcrun simctl get_app_container "$udid" "$bundle" data)/Documents"; }
+  prompt_check() { # label, shots folder
+    if find "$2" -name 'password-prompt-seen*' | grep . >/dev/null; then
+      echo "FAIL $1: the system password manager prompt appeared"
     else
-      echo "PASS no system password manager prompt"
+      echo "PASS $1: no system password manager prompt"
     fi
-    echo "--- server folder"; ls -laR "$remote"
-    echo "--- app documents"; ls -laR "$docs"
-  } 2>&1 | tee "$out/integration-checks.log"
+  }
+
+  remote="$base/sftp"
+  mkdir -p "$out/shots/sftp"
+  flow=0
+  maestro --device "$udid" test -e REMOTE="$remote" --test-output-dir "$out/shots/sftp" .maestro/sftp.yaml 2>&1 | tee -a "$log" || flow=1
+  [ "$flow" = 0 ] || maestro --device "$udid" hierarchy >"$out/hierarchy-sftp.json" 2>&1 || true
+  docs="$(documents)"
+  {
+    if [ "$flow" = 0 ]; then echo "PASS SFTP flow completed"; else echo "FAIL SFTP flow stopped early"; fi
+    expect "SFTP upload published with exact content" same "$remote/Untitled.txt" "port21 integration payload"
+    expect "SFTP no staged partial left on the server" sh -c "! ls -A '$remote' | grep -q '\\.partial$'"
+    expect "SFTP download has exact content" same "$docs/from-server.txt" "server original"
+    expect "SFTP folder copy kept the tree" same "$docs/docs/sub/b.txt" "beta"
+    expect "SFTP folder copy top level file" same "$docs/docs/a.txt" "alpha"
+    expect "SFTP rename moved the file" same "$remote/rename-me.txt2" "keep me"
+    expect "SFTP rename left no source" test ! -e "$remote/rename-me.txt"
+    expect "SFTP edit in place changed the file" grep -q "edited" "$remote/from-server.txt"
+    expect "SFTP edit in place kept a backup of the original" sh -c "grep -lx 'server original' '$remote'/from-server.backup-*.txt"
+    prompt_check SFTP "$out/shots/sftp"
+  } 2>&1 | tee -a "$checks"
+
+  provider() { # label kind host base domain user pass folder
+    local label="$1" folder="$8" flow=0
+    mkdir -p "$out/shots/$label"
+    echo "== $label" | tee -a "$log"
+    maestro --device "$udid" test -e KIND="$2" -e NAME="fixture" -e HOST="$3" -e BASE="$4" -e DOMAIN="$5" -e USER="$6" -e PASS="$7" \
+      --test-output-dir "$out/shots/$label" .maestro/provider.yaml 2>&1 | tee -a "$log" || flow=1
+    [ "$flow" = 0 ] || maestro --device "$udid" hierarchy >"$out/hierarchy-$label.json" 2>&1 || true
+    local docs; docs="$(documents)"
+    {
+      if [ "$flow" = 0 ]; then echo "PASS $label flow completed"; else echo "FAIL $label flow stopped early"; fi
+      expect "$label upload has exact content" same "$folder/Untitled.txt" "port21 integration payload"
+      expect "$label no staged partial left" sh -c "! ls -A '$folder' | grep -q '\\.partial$'"
+      expect "$label download has exact content" same "$docs/from-server.txt" "server original"
+      prompt_check "$label" "$out/shots/$label"
+      if find "$out/shots/$label" -name 'first-connect-failed*' | grep . >/dev/null; then
+        echo "NOTE $label: the first connection attempt failed and one retry was made"
+        xcrun simctl spawn "$udid" log show --last 4m --style compact \
+          --predicate 'process == "trustd" OR process == "port21"' >"$out/first-connect-$label.log" 2>&1 || true
+      fi
+    } 2>&1 | tee -a "$checks"
+  }
+  provider WebDAV WebDAV "https://localhost:8443/files" "" "" tester sample "$base/dav"
+  provider S3 S3 "localhost:9443" "bucket/home" "us-east-1" AKIDEXAMPLE fixture-secret "$base/s3/home"
+  if [ -n "$smbd" ] && kill -0 "$smbd" 2>/dev/null; then
+    provider SMB SMB "127.0.0.1:18445" test "" a a "$base/smb"
+  else
+    echo "SKIP SMB fixture server unavailable on this runner" | tee -a "$checks"
+  fi
+  # Transfers cut off by killing the app, against a rate-limited SFTP fixture.
+  mkdir -p "$base/slow" "$out/shots/interrupt"
+  head -c 12582912 /dev/urandom >"$base/slow/big.bin"
+  "$out/fixtures" -listen 127.0.0.1:2223 -rate 400000 >"$out/fixture-slow.log" 2>&1 &
+  slowpid=$!
+  trap 'kill "$fixture" "$slowpid" $smbd 2>/dev/null || true' EXIT
+  echo "== Interrupt" | tee -a "$log"
+  flow=0
+  maestro --device "$udid" test -e REMOTE="$base/slow" --test-output-dir "$out/shots/interrupt" .maestro/interrupt.yaml 2>&1 | tee -a "$log" || flow=1
+  [ "$flow" = 0 ] || maestro --device "$udid" hierarchy >"$out/hierarchy-interrupt.json" 2>&1 || true
+  docs="$(documents)"
+  identical() { cmp -s "$1" "$2"; }
+  {
+    if [ "$flow" = 0 ]; then echo "PASS Interrupt flow completed"; else echo "FAIL Interrupt flow stopped early"; fi
+    expect "Interrupt retried download is identical to the source" identical "$docs/big.bin" "$base/slow/big.bin"
+    expect "Interrupt no temporary file left beside local files" sh -c "! ls -A '$docs' | grep -q '^\\.port21-'"
+    expect "Interrupt cut-off local temporary was kept in Trash" sh -c "ls '$docs/.Trash' | grep -q 'interrupted copy'"
+    expect "Interrupt retried upload is identical to the source" identical "$base/slow/big 2.bin" "$base/slow/big.bin"
+    expect "Interrupt cut-off upload left exactly one partial on the server" sh -c "[ \"\$(ls -A '$base/slow' | grep -c '\\.partial$')\" = 1 ]"
+    expect "Interrupt the partial is incomplete and was not published" sh -c "[ \"\$(cat '$base/slow'/.port21-*.partial | wc -c)\" -lt 12582912 ] && [ ! -e '$base/slow/big 3.bin' ]"
+  } 2>&1 | tee -a "$checks"
+  # Pause, resume and cancel on a longer download from the same slow fixture.
+  mkdir -p "$base/control" "$out/shots/control"
+  head -c 41943040 /dev/urandom >"$base/control/long.bin"
+  echo "== Control" | tee -a "$log"
+  flow=0
+  maestro --device "$udid" test -e REMOTE="$base/control" --test-output-dir "$out/shots/control" .maestro/control.yaml 2>&1 | tee -a "$log" || flow=1
+  [ "$flow" = 0 ] || maestro --device "$udid" hierarchy >"$out/hierarchy-control.json" 2>&1 || true
+  docs="$(documents)"
+  {
+    if [ "$flow" = 0 ]; then echo "PASS Control flow completed"; else echo "FAIL Control flow stopped early"; fi
+    expect "Control cancelled download published nothing" sh -c "[ ! -e '$docs/long.bin' ]"
+    expect "Control cancelled download left no temporary file" sh -c "! ls -A '$docs' | grep -q '^\\.port21-'"
+  } 2>&1 | tee -a "$checks"
+  { echo "--- fixture folders"; ls -laR "$base"; } >>"$checks" 2>&1
   xcrun simctl shutdown "$udid" || true
-  grep -q "^FAIL" "$out/integration-checks.log" && exit 1
-  [ "$flow" = 0 ] || exit 1
+  if grep -q "^FAIL" "$checks"; then exit 1; fi
   ;;
 tour)
   # Optional UI walk with Maestro. Failures here do not fail the build.
@@ -200,8 +277,8 @@ report)
     echo "::notice title=$last tail::$(tail -60 "$file" | cut -c1-400 | esc)"
   fi
   if [ -f "$out/toolchain.log" ]; then echo "::notice title=toolchain::$(head -12 "$out/toolchain.log" | esc)"; fi
-  if [ -f "$out/integration-checks.log" ]; then echo "::notice title=integration checks::$(grep -E "^(PASS|FAIL|FLOW)" "$out/integration-checks.log" | esc)"; fi
-  if [ -f "$out/integration.log" ]; then echo "::notice title=integration flow::$(grep -E "COMPLETED|FAILED|WARNED" "$out/integration.log" | tail -45 | cut -c1-160 | esc)"; fi
+  if [ -f "$out/integration-checks.log" ]; then echo "::notice title=integration checks::$(grep -E "^(PASS|FAIL|SKIP)" "$out/integration-checks.log" | esc)"; fi
+  if [ -f "$out/integration.log" ]; then echo "::notice title=integration flow::$(grep -E "^==|FAILED|WARNED" "$out/integration.log" | tail -45 | cut -c1-160 | esc)"; fi
   if [ -f "$out/tour.log" ]; then echo "::notice title=tour::$(grep -E "COMPLETED|FAILED|WARNED|INCOMPLETE|Error|png" "$out/tour.log" | tail -70 | cut -c1-200 | esc)"; fi
   for f in "$out"/*-process.log; do
     [ -f "$f" ] && echo "::notice title=$(basename "$f")::$(grep -iE "error|exception|fatal|PortCore|crash" "$f" | tail -25 | cut -c1-300 | esc)" || true

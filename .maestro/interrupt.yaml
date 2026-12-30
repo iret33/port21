@@ -1,0 +1,103 @@
+# Kills the app in the middle of a slow download and a slow upload, then
+# checks what the relaunched app shows and offers. REMOTE is the folder of the
+# rate-limited SFTP fixture on port 2223.
+appId: app.port21.mobile
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: ".*On My Device.*"
+    timeout: 60000
+- tapOn: "Connect"
+- tapOn:
+    id: "field-Name"
+- inputText: "slow"
+- tapOn:
+    id: "field-Host"
+- inputText: "127.0.0.1:2223"
+- tapOn:
+    id: "field-Base"
+- inputText: ${REMOTE}
+- tapOn:
+    id: "field-User"
+- inputText: "tester"
+- scrollUntilVisible:
+    element:
+      id: "field-Password"
+- tapOn:
+    id: "field-Password"
+- inputText: "sample"
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "Verify server fingerprint"
+    timeout: 60000
+- tapOn: "Trust and connect"
+- extendedWaitUntil:
+    visible: ".*big.bin.*"
+    timeout: 60000
+# Download, cut off part way.
+- tapOn: "Actions for big.bin"
+- tapOn: "Download offline"
+- extendedWaitUntil:
+    visible: "(.*[^0-9])?[1-9][0-9]?% .*"
+    timeout: 60000
+- takeScreenshot: 01-download-in-progress
+- stopApp
+- launchApp
+- tapOn:
+    id: "tab-Transfers"
+- extendedWaitUntil:
+    visible: ".*→.*Interrupted.*"
+    timeout: 60000
+- takeScreenshot: 02-download-interrupted
+- tapOn: ".*→.*Interrupted.*"
+- tapOn: "Retry with new copy"
+- extendedWaitUntil:
+    visible: ".*→.*, Verified"
+    timeout: 180000
+- takeScreenshot: 03-download-retried
+- tapOn: "Clear finished history"
+# Upload, cut off part way.
+- tapOn:
+    id: "tab-Home"
+- tapOn: ".*slow.*SFTP.*"
+- extendedWaitUntil:
+    visible: ".*big.bin.*"
+    timeout: 60000
+- tapOn: "Dual"
+# The lower pane is On My Device; wait for its listing before acting on it.
+- extendedWaitUntil:
+    visible:
+      text: "Actions for big.bin"
+      below: "On My Device.*"
+    timeout: 30000
+- tapOn:
+    text: "Actions for big.bin"
+    below: "On My Device.*"
+- tapOn: "Copy to other pane"
+- tapOn: "Keep both"
+- extendedWaitUntil:
+    visible: "(.*[^0-9])?[1-9][0-9]?% .*"
+    timeout: 60000
+- takeScreenshot: 04-upload-in-progress
+- stopApp
+- launchApp
+- tapOn:
+    id: "tab-Transfers"
+- extendedWaitUntil:
+    visible: ".*→.*Interrupted.*"
+    timeout: 60000
+- tapOn: ".*→.*Interrupted.*"
+- takeScreenshot: 05-upload-recovery-menu
+- tapOn: "Verify and finish staged upload"
+- extendedWaitUntil:
+    visible: ".*→.*Partial does not match.*"
+    timeout: 120000
+- takeScreenshot: 06-incomplete-partial-refused
+- tapOn: ".*→.*Partial does not match.*"
+- tapOn: "Retry with new copy"
+- tapOn: "Keep both"
+- extendedWaitUntil:
+    visible: ".*→.*, Verified"
+    timeout: 180000
+- takeScreenshot: 07-upload-retried

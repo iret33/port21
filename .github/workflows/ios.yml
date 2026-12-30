@@ -55,7 +55,7 @@ jobs:
         run: bash scripts/ci.sh build
       - name: Launch and capture
         run: bash scripts/ci.sh launch
-      - name: SFTP integration
+      - name: Provider integration
         run: bash scripts/ci.sh integration
       - name: Screenshot tour
         if: always()

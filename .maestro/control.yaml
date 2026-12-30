@@ -1,0 +1,76 @@
+# Pauses, resumes and cancels a slow download, against the rate-limited SFTP
+# fixture on port 2223. REMOTE is a folder holding long.bin.
+appId: app.port21.mobile
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: ".*On My Device.*"
+    timeout: 60000
+- tapOn: "Connect"
+- tapOn:
+    id: "field-Name"
+- inputText: "slow"
+- tapOn:
+    id: "field-Host"
+- inputText: "127.0.0.1:2223"
+- tapOn:
+    id: "field-Base"
+- inputText: ${REMOTE}
+- tapOn:
+    id: "field-User"
+- inputText: "tester"
+- scrollUntilVisible:
+    element:
+      id: "field-Password"
+- tapOn:
+    id: "field-Password"
+- inputText: "sample"
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "Verify server fingerprint"
+    timeout: 60000
+- tapOn: "Trust and connect"
+- extendedWaitUntil:
+    visible: ".*long.bin.*"
+    timeout: 60000
+- tapOn: "Actions for long.bin"
+- tapOn: "Download offline"
+- extendedWaitUntil:
+    visible: "(.*[^0-9])?[1-9][0-9]?% .*"
+    timeout: 60000
+- tapOn:
+    id: "tab-Transfers"
+# Pause, then read the byte count twice a few seconds apart.
+- tapOn: ".*long.bin → On My Device.*"
+- tapOn: "Pause copy"
+- extendedWaitUntil:
+    visible: ".*Paused.*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "port21-never-shown"
+    timeout: 4000
+    optional: true
+- copyTextFrom: ".*Paused.*"
+- evalScript: ${output.paused = maestro.copiedText}
+- extendedWaitUntil:
+    visible: "port21-never-shown"
+    timeout: 6000
+    optional: true
+- copyTextFrom: ".*Paused.*"
+- assertTrue: ${output.paused == maestro.copiedText}
+- takeScreenshot: 01-paused
+# Resume moves again.
+- tapOn: ".*long.bin → On My Device.*"
+- tapOn: "Resume copy"
+- extendedWaitUntil:
+    visible: "(.*[^0-9])?[1-9][0-9]?% .*"
+    timeout: 30000
+- takeScreenshot: 02-resumed
+# Cancel ends the job and publishes nothing.
+- tapOn: ".*long.bin → On My Device.*"
+- tapOn: "Cancel transfer"
+- extendedWaitUntil:
+    visible: ".*→.*Cancelled.*"
+    timeout: 30000
+- takeScreenshot: 03-cancelled

@@ -11,7 +11,15 @@ appId: app.port21.mobile
 # A local file with known content.
 - tapOn:
     id: "tab-Browse"
-- tapOn: "New"
+- extendedWaitUntil:
+    visible: "Empty folder"
+    timeout: 30000
+- tapOn:
+    text: "New"
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: "New text file"
+    timeout: 15000
 - tapOn: "New text file"
 - tapOn:
     id: "editor-body"
@@ -70,7 +78,7 @@ appId: app.port21.mobile
 - tapOn: "Actions for Untitled.txt"
 - tapOn: "Copy to other pane"
 - extendedWaitUntil:
-    visible: ".*Verified.*"
+    visible: ".*→.*, Verified"
     timeout: 60000
 - takeScreenshot: 05-upload-verified
 - tapOn: "Clear finished history"
@@ -80,7 +88,7 @@ appId: app.port21.mobile
 - tapOn: "Actions for from-server.txt"
 - tapOn: "Download offline"
 - extendedWaitUntil:
-    visible: ".*Verified.*"
+    visible: ".*→.*, Verified"
     timeout: 60000
 - takeScreenshot: 06-download-verified
 - tapOn: "Clear finished history"
@@ -91,7 +99,7 @@ appId: app.port21.mobile
 - tapOn: "Download folder offline"
 - tapOn: "Copy"
 - extendedWaitUntil:
-    visible: ".*Verified.*"
+    visible: ".*→.*, Verified"
     timeout: 60000
 - takeScreenshot: 07-folder-queued
 # Rename on the server, which must not replace anything.

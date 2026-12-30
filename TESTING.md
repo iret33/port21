@@ -58,7 +58,7 @@ This is simulator evidence only. No picker, Keychain write, authentication promp
 
 ### Simulator integration, 28 December 2026
 
-scripts/ci.sh integration builds engine/cmd/sftpfixture, a loopback-only SFTP server with a fixed password, seeds /tmp/p21fixture on the runner and drives the app with .maestro/sftp.yaml on an iPhone simulator. Afterwards it checks the server folder and the app's Documents folder on disk. It runs only on Apple silicon runners. On Intel runners the Maestro driver does not start in time.
+scripts/ci.sh integration builds engine/cmd/fixtures (originally engine/cmd/sftpfixture), loopback-only test servers, seeds /tmp/p21fixture on the runner and drives the app with .maestro/sftp.yaml on an iPhone simulator. Afterwards it checks the server folder and the app's Documents folder on disk. It runs only on Apple silicon runners. On Intel runners the Maestro driver does not start in time.
 
 Findings so far, each from an inspected screenshot or log:
 
@@ -94,10 +94,32 @@ Run on the macos-26 arm64 runner with an ad hoc signed Release build. The Maestr
 - After stopping and relaunching the app, the saved connection opened and listed the server again, so the Keychain record persists and is read back.
 - Correction: the system password manager prompt still appeared in this run. The flow dismissed it with an optional tap, so it went unnoticed. A later run failed when the prompt arrived after that tap. See the next section.
 
-Screenshots of each step were inspected. This proves the Swift bridge, Keychain, Go engine and scheduler work together natively in a simulator against a loopback SFTP server. It does not cover SMB, WebDAV or S3 from inside the app, pause, cancel, recovery, large files, app termination during a transfer, or any physical device.
+Screenshots of each step were inspected. This proves the Swift bridge, Keychain, Go engine and scheduler work together natively in a simulator against a loopback SFTP server. It did not cover SMB, WebDAV or S3 from inside the app, pause, cancel, recovery, large files, app termination during a transfer, or any physical device. See the 29 December section for the later flows.
 
 The checks job also ran the Samba, OpenSSH and Apache certification scripts on GitHub's Linux runner and passed.
 
 ### System password prompt, 29 December 2026
 
-The textContentType and autoComplete hints do not stop iOS from offering to save the server password. A run on 29 December failed because the Save Password prompt covered the server listing. The form now empties the secure field and lets that render before it is dismissed, on both Connect and Cancel. The integration flow records a screenshot if the prompt is ever visible and the on-disk checks fail the run in that case, so the prompt can no longer be dismissed silently. Whether the new approach works is decided by the next simulator run and must also be checked on a device.
+The textContentType and autoComplete hints do not stop iOS from offering to save the server password. A run on 29 December failed because the Save Password prompt covered the server listing. The form now empties the secure field and lets that render before it is dismissed, on both Connect and Cancel. The integration flow records a screenshot if the prompt is ever visible and the on-disk checks fail the run in that case, so the prompt can no longer be dismissed silently. Two simulator runs on 29 December then completed the SFTP flow without the prompt appearing. It must still be checked on a device.
+
+### Simulator integration for every provider, 29 December 2026
+
+scripts/ci.sh integration now runs seven Maestro flows on an iPhone simulator against loopback fixtures: sftp.yaml, provider.yaml for WebDAV, S3 and SMB, interrupt.yaml and control.yaml. engine/cmd/fixtures serves SFTP, WebDAV over HTTPS and an S3 look-alike over HTTPS with a throwaway certificate authority that is added to the simulator with simctl keychain add-root-cert. SMB uses the go-smb2 loopback server. A second fixture instance on port 2223 limits SFTP to 400 kB/s so transfers can be interrupted. Each flow is followed by checks on the server folder and the app's Documents folder.
+
+Results on GitHub arm64 runners with Xcode 26.6 and iOS 26.5:
+
+- S3: connect, upload and download passed with exact content in three runs. This is the first native evidence that request signing and HTTPS certificate verification work inside the app.
+- SMB: connect, staged upload and download passed with exact content and no partial left, in three runs.
+- WebDAV: passed in one run. In the next run the first connection ended with Operation failed about 45 seconds after Connect, and the fixture logged a TLS handshake that the client abandoned. S3 used the same authority minutes later and passed. The cause is not established. The flow now retries a failed first connection once, and the check log prints a NOTE line whenever that retry is used. A third run passed without the retry. Treat WebDAV in the simulator as passed twice and unexplained once. If the retry is ever used, the trustd and app logs are saved as first-connect-WebDAV.log in the artifact.
+- App terminated during a download: after relaunch the job shows Interrupted, Retry with new copy completes and the file is identical to the source. The cut-off temporary file was moved to Trash by the launch sweep and none was left beside local files.
+- App terminated during an upload: after relaunch the job shows Interrupted, Verify and finish staged upload refuses the incomplete partial, the partial stays on the server and is not published, and Retry with new copy produces an identical file under a new name.
+- Pause, resume and cancel on a 40 MB download: the byte count did not change over six seconds while paused, progress continued after Resume, and Cancel ended the job with nothing published and no temporary file left.
+
+A final run on the macos-26 runner passed all seven flows together, 35 of 35 on-disk checks, with no retry. Interruption and transfer control have each passed in two runs.
+
+Defects found by these runs and fixed:
+
+- A transfer cancelled over SFTP showed Operation failed instead of Cancelled, because the closed connection's error arrived first. The engine now reports the cancellation. TestCancelDuringDownload covers it and fails on the previous engine.
+- The flows asserted on the word Verified, which Maestro also matched, without regard to case, in the help text of the Transfers screen. Assertions passed before slow copies had finished. Every status assertion now matches the transfer row itself. Earlier SFTP results were not affected in substance because their on-disk checks ran after the flow.
+
+Not covered: iPad, a physical device, real servers from inside the app, files larger than 40 MB natively, a server that disappears mid transfer natively, and a low disk natively. Those last three are covered only by engine tests on Linux.

@@ -1084,6 +1084,13 @@ function LibraryScreen() {
     }));
   }
   useEffect(() => {
+    // Temporary files left by a copy that was cut off, for example when the
+    // app was closed, are moved to Trash before any job starts.
+    run<number>("sweep", local)
+      .then((n) => n && refresh())
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
     // Remove Keychain records orphaned by a crash during connection setup.
     const orphans = lib.pending.filter(
       (id) => !lib.servers.some((s) => s.id === id),

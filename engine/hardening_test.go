@@ -3,6 +3,7 @@ package engine
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
@@ -272,5 +274,80 @@ func TestFullDisk(t *testing.T) {
 		if strings.HasPrefix(f.Name(), ".archive-") || strings.HasPrefix(f.Name(), ".port21-") {
 			t.Fatal("temporary file left behind", f.Name())
 		}
+	}
+}
+
+func TestSweepInterruptedLocalCopies(t *testing.T) {
+	root := t.TempDir()
+	check(t, os.MkdirAll(root+"/sub/.Trash", 0700))
+	check(t, os.MkdirAll(root+"/.Trash", 0700))
+	temp := ".port21-" + strings.Repeat("ab", 26)
+	zipTemp := ".archive-" + rand.Text()
+	keep := []string{"notes.txt", ".port21-TICKET0123456789ABCDEF.partial", ".port21-short", ".env", "sub/" + temp + ".txt", ".Trash/" + temp}
+	for _, name := range append([]string{temp, "sub/" + temp, zipTemp}, keep...) {
+		check(t, os.WriteFile(root+"/"+name, []byte(name), 0600))
+	}
+	v, e := run(root, request{Op: "sweep"})
+	check(t, e)
+	if v != 3 {
+		t.Fatal("moved", v)
+	}
+	for _, name := range keep {
+		if b, e := os.ReadFile(root + "/" + name); e != nil || string(b) != name {
+			t.Fatal("touched a file that is not an engine temporary", name)
+		}
+	}
+	for _, name := range []string{temp, "sub/" + temp, zipTemp} {
+		if _, e := os.Stat(root + "/" + name); !os.IsNotExist(e) {
+			t.Fatal("temporary left in place", name)
+		}
+	}
+	trash, e := os.ReadDir(root + "/.Trash")
+	check(t, e)
+	if len(trash) != 4 {
+		t.Fatal("temporaries must be kept in Trash", len(trash))
+	}
+	// A real interrupted temporary has exactly the generated shape.
+	p, e := local(root)
+	check(t, e)
+	defer p.close()
+	if v, _ = run(root, request{Op: "sweep"}); v != 0 {
+		t.Fatal("second sweep moved", v)
+	}
+	if _, e = run(root, request{Op: "sweep", From: endpoint{Kind: "Folder", Base: root}}); e == nil {
+		t.Fatal("sweep ran on a read-only folder")
+	}
+}
+
+// A download cancelled part way reports the cancellation, not the error of
+// the connection that was closed under it, and publishes nothing.
+func TestCancelDuringDownload(t *testing.T) {
+	remote := t.TempDir()
+	local := t.TempDir()
+	f, e := os.Create(remote + "/long.bin")
+	check(t, e)
+	check(t, f.Truncate(256<<20))
+	check(t, f.Close())
+	s := sftpFixture(t, remote)
+	done := make(chan error, 1)
+	go func() {
+		_, e := run(local, request{Op: "copy", From: s, Path: "long.bin", To: "long.bin", ID: "cancel-download", Size: 256 << 20})
+		done <- e
+	}()
+	for Progress("cancel-download") == 0 {
+		select {
+		case e := <-done:
+			t.Fatal("copy ended before any progress", e)
+		default:
+			time.Sleep(time.Millisecond)
+		}
+	}
+	Cancel("cancel-download")
+	if e := <-done; e != context.Canceled {
+		t.Fatal("expected cancellation, got", e)
+	}
+	left, _ := os.ReadDir(local)
+	if len(left) != 0 {
+		t.Fatal("cancelled download left files", left)
 	}
 }

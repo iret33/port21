@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -283,8 +284,15 @@ func run(root string, q request) (value any, err error) {
 	case "copy", "recover", "hash", "write", "save":
 		go watch(ctx, t, stop, stallLimit)
 		defer func() {
-			if context.Cause(ctx) == stalled {
+			// A cancelled transfer often fails with whatever the closed
+			// connection returned first. Report the cancellation.
+			switch context.Cause(ctx) {
+			case stalled:
 				value, err = nil, stalled
+			case context.Canceled:
+				if err != nil {
+					value, err = nil, context.Canceled
+				}
 			}
 		}()
 	}
@@ -365,6 +373,10 @@ func run(root string, q request) (value any, err error) {
 			return nil, recoverUpload(ctx, p, d, q)
 		}
 		return nil, transfer(ctx, t, p, d, q)
+	case "sweep":
+		if p.local != nil {
+			return sweep(p.local)
+		}
 	case "zip", "unzip", "scan", "contents":
 		if p.local != nil {
 			return archive(p.local, q)
@@ -404,4 +416,39 @@ func Run(root, input string) (result string) {
 	}
 	b, _ := json.Marshal(out)
 	return string(b)
+}
+
+var orphan = regexp.MustCompile(`^(\.port21-[0-9a-f]{40,64}|\.archive-[A-Z2-7]{20,40})$`)
+
+// sweep moves temporary files that an interrupted local copy or ZIP creation
+// left behind into Trash. Only names this engine generates are touched, and
+// nothing is deleted. It must run before any job starts.
+func sweep(r *os.Root) (int, error) {
+	found := []string{}
+	e := fs.WalkDir(r.FS(), ".", func(p string, d fs.DirEntry, e error) error {
+		if e != nil {
+			return nil
+		}
+		if d.IsDir() && p == ".Trash" {
+			return fs.SkipDir
+		}
+		if d.Type().IsRegular() && orphan.MatchString(d.Name()) {
+			found = append(found, p)
+		}
+		return nil
+	})
+	if e != nil || len(found) == 0 {
+		return 0, e
+	}
+	if e = r.Mkdir(".Trash", 0700); e != nil && !errors.Is(e, os.ErrExist) {
+		return 0, e
+	}
+	moved := 0
+	for _, p := range found {
+		target := ".Trash/" + rand.Text() + "-interrupted copy"
+		if r.Link(p, target) == nil && r.Remove(p) == nil {
+			moved++
+		}
+	}
+	return moved, nil
 }
