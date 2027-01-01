@@ -1,0 +1,8 @@
+{
+  "name": "port21-review",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "FILES", "class_name": "Files" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Files"] }]
+}
