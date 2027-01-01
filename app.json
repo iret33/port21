@@ -3,7 +3,7 @@
     "name": "port21",
     "slug": "port21",
     "owner": "iret33",
-    "version": "0.3.0",
+    "version": "1.0.0",
     "platforms": [
       "ios"
     ],
@@ -14,8 +14,9 @@
       "supportsTablet": true,
       "appleTeamId": "8Q42HH66QU",
       "bundleIdentifier": "app.port21.mobile",
-      "buildNumber": "1",
+      "buildNumber": "3",
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "NSFaceIDUsageDescription": "Unlock your port21 library.",
         "NSLocalNetworkUsageDescription": "Connect directly to storage servers you select.",
         "UIFileSharingEnabled": true,
