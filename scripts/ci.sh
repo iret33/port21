@@ -274,6 +274,9 @@ store)
   rm -rf "$base" && mkdir -p "$base/Projects" "$base/Backups" "$base/Music" "$out/store"
   seed() { head -c "$2" /dev/urandom >"$1"; }
   seed "$base/Garden plan.pdf" 2411724; seed "$base/Budget 2027.xlsx" 88064
+  mkdir -p "$base/Documents" "$base/Photos" "$base/Shared" "$base/Video"
+  seed "$base/House floor plan.pdf" 4823449; seed "$base/Invoices 2026.zip" 15204352; seed "$base/Recipes.epub" 3145728
+  seed "$base/Router backup.bin" 524288; seed "$base/Song ideas.m4a" 7340032; seed "$base/Travel map.jpg" 2936012
   printf 'Welcome to the home server.\n' >"$base/README.txt"
   (cd engine && go build -o "$out/fixtures" ./cmd/fixtures)
   "$out/fixtures" >"$out/fixture.log" 2>&1 &
@@ -288,7 +291,7 @@ store)
     udid="$(pick "$want")"
     [ -n "$udid" ] || { echo "error: no $want simulator" | tee -a "$log"; bad=1; continue; }
     kind="${want%% *}"
-    rm -f "$base/Trip photos.zip"
+    rm -f "$base/Interview.m4a" "$base/Notes.txt" "$base/Presentation.key"
     xcrun simctl boot "$udid" || true
     xcrun simctl bootstatus "$udid" -b >/dev/null
     xcrun simctl ui "$udid" appearance dark
@@ -296,7 +299,7 @@ store)
     xcrun simctl install "$udid" "$app"
     docs="$(xcrun simctl get_app_container "$udid" "$bundle" data)/Documents"
     mkdir -p "$docs/Documents" "$docs/Photos"
-    seed "$docs/Trip photos.zip" 18874368; seed "$docs/Presentation.key" 6291456; seed "$docs/Interview.m4a" 9437184
+    seed "$docs/Trip photos.zip" 18874368; seed "$docs/Voice memo.m4a" 1258291; seed "$docs/Sketch.png" 2202009; seed "$docs/Workshop slides.pdf" 5138022; seed "$docs/Presentation.key" 6291456; seed "$docs/Interview.m4a" 9437184
     printf 'Shopping list\n' >"$docs/Notes.txt"
     mkdir -p "$out/store/$kind"
     maestro --device "$udid" test -e REMOTE="$base" --test-output-dir "$out/store/$kind" .maestro/store.yaml 2>&1 | tee -a "$log" || { echo "error: $want flow failed" | tee -a "$log"; bad=1; }

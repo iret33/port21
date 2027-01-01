@@ -35,14 +35,35 @@ appId: app.port21.mobile
     timeout: 60000
 - tapOn: "Dual"
 - extendedWaitUntil:
-    visible: ".*Trip photos.zip.*"
+    visible: ".*Presentation.key.*"
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: 01-dual
-- tapOn: "Actions for Trip photos.zip"
+# Rows low on the iPhone list sit under the tab bar, so use the upper ones.
+- tapOn: "Actions for Interview.m4a"
 - tapOn: "Copy to other pane"
 - extendedWaitUntil:
-    visible: ".*→.*, Verified"
+    visible: ".*Interview.m4a →.*, Verified"
+    timeout: 90000
+- tapOn:
+    id: "tab-Browse"
+- extendedWaitUntil:
+    visible: "Actions for Notes.txt"
+    timeout: 30000
+- tapOn: "Actions for Notes.txt"
+- tapOn: "Copy to other pane"
+- extendedWaitUntil:
+    visible: ".*Notes.txt →.*, Verified"
+    timeout: 90000
+- tapOn:
+    id: "tab-Browse"
+- extendedWaitUntil:
+    visible: "Actions for Presentation.key"
+    timeout: 30000
+- tapOn: "Actions for Presentation.key"
+- tapOn: "Copy to other pane"
+- extendedWaitUntil:
+    visible: ".*Presentation.key →.*, Verified"
     timeout: 90000
 - waitForAnimationToEnd
 - takeScreenshot: 02-transfers
@@ -50,7 +71,7 @@ appId: app.port21.mobile
     id: "tab-Browse"
 - tapOn: "Single"
 - extendedWaitUntil:
-    visible: ".*Trip photos.zip.*"
+    visible: ".*Presentation.key.*"
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: 03-server
