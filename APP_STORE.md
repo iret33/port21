@@ -36,7 +36,7 @@ No sign-in to port21 exists. To test server features, use this sample server, wh
 - Tap Connect. Sample files appear.
 Download: tap the ... button beside README.txt, then Download offline. Transfers shows Verified.
 Upload: in Browse tap Dual, tap ... beside a file in On My Device, then Copy to other pane.
-Edit: tap ... beside README.txt on the server, then Edit as text, change it, tap Save. A backup of the original is kept.
+Edit: tap ... beside README.txt on the server, then Edit as text, change it, tap Save, then Save with backup. The original stays beside it as a backup.
 Without a server: in Browse choose On My Device and tap + to create a text file or folder. Tap ... on a file for Create ZIP and Move to Trash. Settings has Analyze device files and the optional App lock (Face ID, Touch ID or passcode).
 Transfers run while the app is open. The sample server accepts files up to 10 MB.
 
