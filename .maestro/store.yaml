@@ -71,7 +71,7 @@ appId: app.port21.mobile
     id: "tab-Browse"
 - tapOn: "Single"
 - extendedWaitUntil:
-    visible: ".*Presentation.key.*"
+    visible: ".*Garden plan.pdf.*"
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: 03-server
