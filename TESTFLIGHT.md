@@ -28,3 +28,4 @@ Widget source in extensions/widget needs an iOS 17+ WidgetKit target app.port21.
 - A production build stopped before upload because port21 has no signing credentials on Expo. No build was used.
 - The Expo account already stores a distribution certificate for team 8Q42HH66QU, valid to 3 November 2027, and an App Store Connect API key for submissions. Reuse both. Do not generate or revoke certificates.
 - Still missing: registration of app.port21.mobile, its App Store provisioning profile, the App Store Connect record and the owner's export compliance answer. The owner can do all of it with their Apple sign-in through npx eas-cli@latest build -p ios --profile production --auto-submit.
+- Later that day the owner created the Apple registration and uploaded 0.3.0 build 2, then approved a public App Store submission. Build 1.0.0 (3) followed. See APP_STORE.md. The earlier rule against public review no longer applies to version 1.0.0.

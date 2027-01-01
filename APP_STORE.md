@@ -29,3 +29,11 @@ Face ID is used only for the optional app lock. Encryption is limited to standar
 ## Risk
 
 App Review may ask for a working server login to check remote features. If so, provide a disposable account on a throwaway server, never a personal one.
+
+## Status on 1 January 2027
+
+- Version 1.0.0 build 3 was built on EAS, signed and uploaded to App Store Connect.
+- Listing text, categories and five screenshots each for 6.9 inch iPhone and 13 inch iPad were pushed and read back unchanged. Screenshots are unedited captures of the 1.0.0 code in the simulator by .github/workflows/store.yml, with made up sample files.
+- The listing is set to release automatically after approval.
+- The privacy and support addresses point at main, so PRIVACY.md and SUPPORT.md must be merged before review.
+- Not submitted for review yet.

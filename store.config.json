@@ -28,7 +28,23 @@
         ],
         "promoText": "Browse, copy and edit files on your own SFTP, SMB, WebDAV and S3 storage. Every copy is verified. No account, ads or tracking.",
         "supportUrl": "https://github.com/iret33/port21/blob/main/SUPPORT.md",
-        "privacyPolicyUrl": "https://github.com/iret33/port21/blob/main/PRIVACY.md"
+        "privacyPolicyUrl": "https://github.com/iret33/port21/blob/main/PRIVACY.md",
+        "screenshots": {
+          "APP_IPHONE_67": [
+            "store/iphone/01-dual.png",
+            "store/iphone/02-transfers.png",
+            "store/iphone/03-server.png",
+            "store/iphone/04-home.png",
+            "store/iphone/06-storage.png"
+          ],
+          "APP_IPAD_PRO_3GEN_129": [
+            "store/ipad/01-dual.png",
+            "store/ipad/02-transfers.png",
+            "store/ipad/03-server.png",
+            "store/ipad/04-home.png",
+            "store/ipad/05-settings.png"
+          ]
+        }
       }
     },
     "copyright": "2027 port21",
