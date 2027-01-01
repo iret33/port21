@@ -1,0 +1,36 @@
+name: store-screenshots
+# Captures App Store screenshots. It signs, uploads and submits nothing.
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [.maestro/store.yaml, .github/workflows/store.yml]
+  workflow_dispatch:
+concurrency:
+  group: store-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: engine/go.mod, cache-dependency-path: engine/go.sum }
+      - run: bash scripts/ci.sh toolchain
+      - run: bash scripts/ci.sh npm
+      - run: bash scripts/ci.sh engine
+      - run: bash scripts/ci.sh prebuild
+      - run: bash scripts/ci.sh build
+      - run: bash scripts/ci.sh store
+      - if: always()
+        run: bash scripts/ci.sh report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-screenshots
+          path: ci-out
+          retention-days: 14

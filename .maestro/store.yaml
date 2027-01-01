@@ -1,0 +1,67 @@
+# App Store screenshots, run by scripts/ci.sh store. State is kept so the
+# seeded sample files survive. REMOTE is the fixture folder on the host.
+appId: app.port21.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: ".*On My Device.*"
+    timeout: 60000
+- tapOn: "Connect"
+- tapOn:
+    id: "field-Name"
+- inputText: "Home Server"
+- tapOn:
+    id: "field-Host"
+- inputText: "127.0.0.1:2222"
+- tapOn:
+    id: "field-Base"
+- inputText: ${REMOTE}
+- tapOn:
+    id: "field-User"
+- inputText: "tester"
+- scrollUntilVisible:
+    element:
+      id: "field-Password"
+- tapOn:
+    id: "field-Password"
+- inputText: "sample"
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "Verify server fingerprint"
+    timeout: 60000
+- tapOn: "Trust and connect"
+- extendedWaitUntil:
+    visible: ".*Garden plan.pdf.*"
+    timeout: 60000
+- tapOn: "Dual"
+- extendedWaitUntil:
+    visible: ".*Trip photos.zip.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 01-dual
+- tapOn: "Actions for Trip photos.zip"
+- tapOn: "Copy to other pane"
+- extendedWaitUntil:
+    visible: ".*→.*, Verified"
+    timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: 02-transfers
+- tapOn:
+    id: "tab-Browse"
+- tapOn: "Single"
+- extendedWaitUntil:
+    visible: ".*Trip photos.zip.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 03-server
+- tapOn:
+    id: "tab-Home"
+- waitForAnimationToEnd
+- takeScreenshot: 04-home
+- tapOn:
+    id: "tab-Settings"
+- waitForAnimationToEnd
+- takeScreenshot: 05-settings
+- tapOn: ".*Analyze device files.*"
+- waitForAnimationToEnd
+- takeScreenshot: 06-storage

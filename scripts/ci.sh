@@ -266,6 +266,44 @@ tour)
     ls -R "$out/shots"
   } 2>&1 | tee "$out/tour.log"
   ;;
+store)
+  # App Store screenshots: the real app on the two required display sizes,
+  # with made-up sample files and the loopback SFTP fixture.
+  note
+  base=/tmp/HomeServer
+  rm -rf "$base" && mkdir -p "$base/Projects" "$base/Backups" "$base/Music" "$out/store"
+  seed() { head -c "$2" /dev/urandom >"$1"; }
+  seed "$base/Garden plan.pdf" 2411724; seed "$base/Budget 2027.xlsx" 88064
+  printf 'Welcome to the home server.\n' >"$base/README.txt"
+  (cd engine && go build -o "$out/fixtures" ./cmd/fixtures)
+  "$out/fixtures" >"$out/fixture.log" 2>&1 &
+  fixture=$!
+  trap 'kill "$fixture" 2>/dev/null || true' EXIT
+  export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DRIVER_STARTUP_TIMEOUT=600000
+  command -v maestro >/dev/null || curl -fsSL "https://get.maestro.mobile.dev" | bash >/dev/null 2>&1
+  export PATH="$HOME/.maestro/bin:$PATH"
+  app="$(find "$out/derived/Build/Products" -maxdepth 2 -name 'port21.app' | head -1)"
+  : >"$log"; bad=0
+  for want in "iPhone 17 Pro Max" "iPad Pro 13-inch"; do
+    udid="$(pick "$want")"
+    [ -n "$udid" ] || { echo "error: no $want simulator" | tee -a "$log"; bad=1; continue; }
+    kind="${want%% *}"
+    rm -f "$base/Trip photos.zip"
+    xcrun simctl boot "$udid" || true
+    xcrun simctl bootstatus "$udid" -b >/dev/null
+    xcrun simctl ui "$udid" appearance dark
+    xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+    xcrun simctl install "$udid" "$app"
+    docs="$(xcrun simctl get_app_container "$udid" "$bundle" data)/Documents"
+    mkdir -p "$docs/Documents" "$docs/Photos"
+    seed "$docs/Trip photos.zip" 18874368; seed "$docs/Presentation.key" 6291456; seed "$docs/Interview.m4a" 9437184
+    printf 'Shopping list\n' >"$docs/Notes.txt"
+    mkdir -p "$out/store/$kind"
+    maestro --device "$udid" test -e REMOTE="$base" --test-output-dir "$out/store/$kind" .maestro/store.yaml 2>&1 | tee -a "$log" || { echo "error: $want flow failed" | tee -a "$log"; bad=1; }
+    xcrun simctl shutdown "$udid" || true
+  done
+  exit $bad
+  ;;
 report)
   rm -rf "$out/derived"
   last="$(cat "$out/last-stage" 2>/dev/null || echo none)"

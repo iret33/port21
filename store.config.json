@@ -1,0 +1,69 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "version": "1.0.0",
+    "release": {
+      "automaticRelease": true
+    },
+    "info": {
+      "en-US": {
+        "title": "port21",
+        "subtitle": "Files for your own servers",
+        "description": "port21 is a file manager for people who run their own storage. Connect straight to your server, move files in both directions and know that each copy arrived intact.\n\nCONNECT DIRECTLY\n• SFTP with a password or SSH key\n• SMB network shares\n• WebDAV over HTTPS\n• S3 compatible storage\nTraffic goes from your device to the server you choose. There is no port21 account and no relay in between.\n\nCOPIES YOU CAN TRUST\n• Every copy is read back and compared before it is marked Verified\n• Uploads to SFTP, SMB and WebDAV are staged first, so an interrupted upload never looks like a finished file\n• Name conflicts ask you first\n• Pause, resume, cancel and retry\n\nWORK WITH FILES\n• Two panes for copying between locations, on iPhone and iPad\n• Edit text files on your server, with a backup of the original kept beside it\n• Create and open ZIP archives\n• Favorites, recents, search and sorting\n• Storage report with largest files and duplicates\n• Upload selected photos and skip those already sent\n\nPRIVATE BY DESIGN\n• No ads, tracking or analytics\n• Server passwords and keys are kept in the iOS Keychain\n• Optional app lock with Face ID, Touch ID or your passcode\n\nGOOD TO KNOW\nKeep port21 open while files are copying. Transfers do not continue in the background. FTP and FTPS are not supported.",
+        "keywords": [
+          "sftp",
+          "ssh",
+          "smb",
+          "webdav",
+          "s3",
+          "nas",
+          "server",
+          "network",
+          "transfer",
+          "upload",
+          "download",
+          "zip",
+          "editor",
+          "storage"
+        ],
+        "promoText": "Browse, copy and edit files on your own SFTP, SMB, WebDAV and S3 storage. Every copy is verified. No account, ads or tracking.",
+        "supportUrl": "https://github.com/iret33/port21/blob/main/SUPPORT.md",
+        "privacyPolicyUrl": "https://github.com/iret33/port21/blob/main/PRIVACY.md"
+      }
+    },
+    "advisory": {
+      "ageRatingOverride": "NONE",
+      "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+      "contests": "NONE",
+      "gambling": false,
+      "gamblingSimulated": "NONE",
+      "horrorOrFearThemes": "NONE",
+      "kidsAgeBand": null,
+      "koreaAgeRatingOverride": "NONE",
+      "lootBox": false,
+      "matureOrSuggestiveThemes": "NONE",
+      "medicalOrTreatmentInformation": "NONE",
+      "profanityOrCrudeHumor": "NONE",
+      "sexualContentGraphicAndNudity": "NONE",
+      "sexualContentOrNudity": "NONE",
+      "unrestrictedWebAccess": false,
+      "violenceCartoonOrFantasy": "NONE",
+      "violenceRealistic": "NONE",
+      "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+      "advertising": false,
+      "ageAssurance": false,
+      "ageRatingOverrideV2": "NONE",
+      "developerAgeRatingInfoUrl": null,
+      "gunsOrOtherWeapons": "NONE",
+      "healthOrWellnessTopics": false,
+      "messagingAndChat": false,
+      "parentalControls": false,
+      "userGeneratedContent": false
+    },
+    "copyright": "2027 port21",
+    "categories": [
+      "PRODUCTIVITY",
+      "UTILITIES"
+    ]
+  }
+}

@@ -4,6 +4,7 @@ import {
   AppState,
   FlatList,
   KeyboardAvoidingView,
+  Linking,
   Pressable,
   ScrollView,
   Text,
@@ -32,6 +33,8 @@ import {
   type Place,
   type Ref,
 } from "./logic";
+import config from "./app.json";
+const pages = "https://github.com/iret33/port21/blob/main/";
 type SymbolName = React.ComponentProps<typeof SymbolView>["name"];
 type Server = { id: string; name: string; kind: string };
 type Picked = { Name: string; Asset: string };
@@ -771,7 +774,7 @@ function Connect({
           : form.Kind === "SFTP"
             ? "Verify the server fingerprint on first use."
             : form.Kind === "S3"
-              ? "HTTPS only. Use a key limited to one bucket. Works with Amazon S3, Cloudflare R2, Backblaze B2 and MinIO. Objects cannot be renamed or edited in place."
+              ? "HTTPS only. Use a key limited to one bucket. For S3 compatible storage, tested with MinIO. Objects cannot be renamed or edited in place."
               : "HTTPS only. Redirects are blocked."}
       </Text>
     </ScrollView>
@@ -2201,8 +2204,23 @@ function LibraryScreen() {
                   }}
                 />
                 <Section>port21</Section>
+                {(
+                  [
+                    ["hand.raised.fill", "Privacy policy", "PRIVACY.md"],
+                    ["questionmark.circle", "Help and support", "SUPPORT.md"],
+                    ["doc.text", "Licenses", "THIRD_PARTY_NOTICES.md"],
+                  ] as const
+                ).map(([icon, title, file]) => (
+                  <Line
+                    key={file}
+                    icon={icon}
+                    title={title}
+                    detail="Opens github.com in your browser"
+                    onPress={() => Linking.openURL(pages + file)}
+                  />
+                ))}
                 <Text style={hint}>
-                  0.3.0 · No ads or tracking. Direct connections only. Local
+                  {config.expo.version} · No ads or tracking. Direct connections only. Local
                   files are visible in Files. Use Dual in Browse to copy between
                   locations.
                 </Text>
